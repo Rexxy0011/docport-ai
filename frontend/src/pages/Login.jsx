@@ -1,9 +1,17 @@
 import React, { useState, useContext, useEffect } from "react";
+import {
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from "firebase/auth";
 import { AppContext } from "../context/AppContext";
 import { toast } from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
-import apiClient, { apiErrorMessage } from "../utils/apiClient";
+import { auth, firebaseAuthErrorMessage } from "../config/firebase";
+import apiClient from "../utils/apiClient";
 
 const HEADINGS = {
   login: {
@@ -18,81 +26,100 @@ const HEADINGS = {
   },
   forgot: {
     title: "Forgot Password",
-    subtitle: "Enter your email to receive a 6-digit reset code",
-    button: "Send Reset Code",
-  },
-  reset: {
-    title: "Reset Password",
-    subtitle: "Enter the 6-digit code and your new password",
-    button: "Reset Password",
+    subtitle: "Enter your email to receive a password reset link",
+    button: "Send Reset Email",
   },
 };
 
 const Login = () => {
-  const { token, setToken } = useContext(AppContext);
+  const { token, setToken, setUserData, loadUserProfileData } =
+    useContext(AppContext);
   const navigate = useNavigate();
 
-  // "login" | "register" | "forgot" | "reset"
+  // "login" | "register" | "forgot"
   const [state, setState] = useState("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [otp, setOtp] = useState("");
-  const [devOtp, setDevOtp] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const onSubmitHandler = async (event) => {
     event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
 
     try {
+      const cleanEmail = email.trim();
+
       if (state === "forgot") {
-        const { data } = await apiClient.post("/api/user/forgot-password", {
-          email,
-        });
-        if (data.success) {
-          toast.success(data.message);
-          setDevOtp(data.devOtp || "");
-          setOtp("");
-          setPassword("");
-          setState("reset");
-        } else {
-          toast.error(data.message);
-        }
+        await sendPasswordResetEmail(auth, cleanEmail);
+        toast.success(
+          "Password reset email sent! Check your inbox (and spam folder)."
+        );
+        setPassword("");
+        setState("login");
         return;
       }
 
-      if (state === "reset") {
-        const { data } = await apiClient.post("/api/user/reset-password", {
-          email,
-          otp,
-          newPassword: password,
-        });
-        if (data.success) {
-          toast.success(data.message);
-          setOtp("");
-          setDevOtp("");
-          setPassword("");
-          setState("login");
-        } else {
-          toast.error(data.message);
+      if (state === "register") {
+        const cleanName = name.trim();
+        const cred = await createUserWithEmailAndPassword(
+          auth,
+          cleanEmail,
+          password
+        );
+        if (cleanName) {
+          await updateProfile(cred.user, { displayName: cleanName });
         }
+
+        const initialToken = await cred.user.getIdToken();
+        const { data } = await apiClient.post(
+          "/api/user/sync-profile",
+          { name: cleanName },
+          { headers: { Authorization: `Bearer ${initialToken}` } }
+        );
+
+        const refreshedToken = await cred.user.getIdToken(true);
+        setToken(refreshedToken);
+        if (data?.success && data.userData) {
+          setUserData(data.userData);
+        } else {
+          await loadUserProfileData();
+        }
+        toast.success("Account created successfully");
         return;
       }
 
-      const endpoint =
-        state === "register" ? "/api/user/register" : "/api/user/login";
-      const payload =
-        state === "register" ? { name, password, email } : { email, password };
+      // Login
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      const tokenResult = await cred.user.getIdTokenResult();
+      const role = tokenResult.claims?.role;
 
-      const { data } = await apiClient.post(endpoint, payload);
+      if (role === "admin" || role === "doctor") {
+        await signOut(auth);
+        toast.error("Please use the Admin/Doctor portal for staff accounts.");
+        return;
+      }
 
-      if (data.success) {
-        setToken(data.token);
+      if (role !== "patient") {
+        const { data } = await apiClient.post(
+          "/api/user/sync-profile",
+          { name: cred.user.displayName || "" },
+          { headers: { Authorization: `Bearer ${tokenResult.token}` } }
+        );
+        const refreshedToken = await cred.user.getIdToken(true);
+        setToken(refreshedToken);
+        if (data?.success && data.userData) {
+          setUserData(data.userData);
+        }
       } else {
-        toast.error(data.message);
+        setToken(tokenResult.token);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      toast.error(firebaseAuthErrorMessage(error));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -105,8 +132,6 @@ const Login = () => {
   const { title, subtitle, button } = HEADINGS[state];
 
   const switchToLogin = () => {
-    setOtp("");
-    setDevOtp("");
     setPassword("");
     setState("login");
   };
@@ -133,45 +158,17 @@ const Login = () => {
         <div className="w-full">
           <p>Email</p>
           <input
-            className={`border border-zinc-300 rounded w-full p-2 mt-1 ${
-              state === "reset" ? "bg-zinc-100 text-zinc-500 cursor-not-allowed" : ""
-            }`}
+            className="border border-zinc-300 rounded w-full p-2 mt-1"
             type="email"
             onChange={(e) => setEmail(e.target.value)}
             value={email}
-            disabled={state === "reset"}
             required
           />
         </div>
 
-        {state === "reset" && devOtp && (
-          <div className="w-full bg-amber-50 border border-amber-300 text-amber-800 rounded p-2.5 text-xs">
-            Dev reset code:{" "}
-            <span className="font-mono font-semibold text-sm tracking-widest">
-              {devOtp}
-            </span>
-          </div>
-        )}
-
-        {state === "reset" && (
-          <div className="w-full">
-            <p>6-Digit Code</p>
-            <input
-              className="border border-zinc-300 rounded w-full p-2 mt-1 tracking-widest font-mono"
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="123456"
-              onChange={(e) => setOtp(e.target.value)}
-              value={otp}
-              required
-            />
-          </div>
-        )}
-
         {state !== "forgot" && (
           <div className="w-full">
-            <p>{state === "reset" ? "New Password" : "Password"}</p>
+            <p>Password</p>
             <div className="relative mt-1">
               <input
                 className="border border-zinc-300 rounded w-full p-2 pr-10"
@@ -179,7 +176,7 @@ const Login = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 value={password}
                 required
-                minLength={state === "reset" ? 6 : 8}
+                minLength={state === "register" ? 8 : 6}
               />
               <button
                 type="button"
@@ -208,9 +205,10 @@ const Login = () => {
 
         <button
           type="submit"
-          className="bg-primary text-white w-full py-2 rounded-md text-base cursor-pointer"
+          disabled={submitting}
+          className="bg-primary text-white w-full py-2 rounded-md text-base cursor-pointer disabled:opacity-60"
         >
-          {button}
+          {submitting ? "Please wait..." : button}
         </button>
 
         {state === "register" && (
@@ -237,7 +235,7 @@ const Login = () => {
           </p>
         )}
 
-        {(state === "forgot" || state === "reset") && (
+        {state === "forgot" && (
           <p>
             Remembered your password?{" "}
             <span

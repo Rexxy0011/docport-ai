@@ -5,7 +5,7 @@ import { toast } from "react-hot-toast";
 import apiClient, { apiErrorMessage } from "../utils/apiClient";
 
 const PaymentSuccess = () => {
-  const { getDoctorsData } = useContext(AppContext);
+  const { getDoctorsData, authLoading, token } = useContext(AppContext);
   const [params] = useSearchParams();
   const reference = params.get("reference");
   const navigate = useNavigate();
@@ -15,6 +15,7 @@ const PaymentSuccess = () => {
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
+    if (authLoading || !token) return;
     if (hasRun.current) return;
     hasRun.current = true;
 
@@ -49,7 +50,7 @@ const PaymentSuccess = () => {
     };
 
     verifyPayment();
-  }, [reference, navigate, getDoctorsData]);
+  }, [authLoading, token, reference, navigate, getDoctorsData]);
 
   return (
     <div className="p-6 text-center">
