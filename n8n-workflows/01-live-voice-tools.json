@@ -1,0 +1,269 @@
+{
+  "name": "DocPort 01 - Live Voice Tools (Availability, Book, Cancel)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "docport/availability",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-wh-availability",
+      "name": "Webhook - Availability",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 180],
+      "webhookId": "docport-availability"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.DOCPORT_API_URL}}/api/integrations/availability",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "speciality",
+              "value": "={{$json.body?.speciality || $json.query?.speciality || ''}}"
+            },
+            {
+              "name": "date",
+              "value": "={{$json.body?.date || $json.query?.date || ''}}"
+            },
+            {
+              "name": "days",
+              "value": "={{$json.body?.days || $json.query?.days || 7}}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.DOCPORT_INTEGRATION_API_KEY}}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-http-availability",
+      "name": "DocPort API - Availability",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 180]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "node-resp-availability",
+      "name": "Respond - Availability",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [780, 180]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "docport/voice-book",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-wh-book",
+      "name": "Webhook - Voice Book",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 420],
+      "webhookId": "docport-voice-book"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.DOCPORT_API_URL}}/api/integrations/voice-book",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.DOCPORT_INTEGRATION_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ patientName: $json.body?.patientName || '', patientEmail: $json.body?.patientEmail || '', patientPhone: $json.body?.patientPhone || '', docId: $json.body?.docId || '', doctorName: $json.body?.doctorName || '', slotDate: $json.body?.slotDate || '', slotTime: $json.body?.slotTime || '', paymentMethod: $json.body?.paymentMethod || 'cash', conversationId: $json.body?.conversationId || $json.headers?.['x-conversation-id'] || '' }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-http-book",
+      "name": "DocPort API - Voice Book",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 420]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "node-resp-book",
+      "name": "Respond - Voice Book",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [780, 420]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "docport/voice-cancel",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-wh-cancel",
+      "name": "Webhook - Voice Cancel",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 660],
+      "webhookId": "docport-voice-cancel"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.DOCPORT_API_URL}}/api/integrations/voice-cancel",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.DOCPORT_INTEGRATION_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ appointmentId: $json.body?.appointmentId || '', conversationId: $json.body?.conversationId || $json.headers?.['x-conversation-id'] || '', patientEmail: $json.body?.patientEmail || '' }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-http-cancel",
+      "name": "DocPort API - Voice Cancel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 660]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "node-resp-cancel",
+      "name": "Respond - Voice Cancel",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [780, 660]
+    }
+  ],
+  "connections": {
+    "Webhook - Availability": {
+      "main": [
+        [
+          {
+            "node": "DocPort API - Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DocPort API - Availability": {
+      "main": [
+        [
+          {
+            "node": "Respond - Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - Voice Book": {
+      "main": [
+        [
+          {
+            "node": "DocPort API - Voice Book",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DocPort API - Voice Book": {
+      "main": [
+        [
+          {
+            "node": "Respond - Voice Book",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - Voice Cancel": {
+      "main": [
+        [
+          {
+            "node": "DocPort API - Voice Cancel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DocPort API - Voice Cancel": {
+      "main": [
+        [
+          {
+            "node": "Respond - Voice Cancel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "versionId": "1"
+}
