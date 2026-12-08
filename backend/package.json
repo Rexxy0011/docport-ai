@@ -6,11 +6,11 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "seed": "node scripts/seedFirebase.js",
     "start": "node server.js",
     "server": "nodemon server.js"
   },
   "devDependencies": {
-    "mongodb-memory-server": "^11.0.1",
     "supertest": "^7.2.2",
     "vitest": "^4.1.4"
   },
@@ -19,14 +19,12 @@
   "description": "",
   "dependencies": {
     "axios": "^1.13.2",
-    "bcrypt": "^6.0.0",
     "cloudinary": "^2.8.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "express-rate-limit": "^8.3.2",
-    "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.19.3",
+    "firebase-admin": "^14.5.1",
     "multer": "^2.0.2",
     "nodemon": "^3.1.10",
     "validator": "^13.15.23"
