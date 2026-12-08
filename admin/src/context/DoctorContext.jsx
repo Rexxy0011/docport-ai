@@ -1,43 +1,89 @@
 import { createContext, useCallback, useEffect, useState } from "react";
+import { onAuthStateChanged, signOut } from "firebase/auth";
 import { toast } from "react-hot-toast";
+import { auth } from "../config/firebase";
 import {
   doctorApi,
   apiErrorMessage,
   setUnauthorizedHandler,
 } from "../utils/apiClient";
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const DoctorContext = createContext();
 
 const DoctorContextProvider = (props) => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
-  const [dToken, setDTokenState] = useState(
-    () => localStorage.getItem("dToken") || ""
-  );
+  const [dToken, setDTokenState] = useState("");
+  const [doctorUid, setDoctorUid] = useState("");
+  const [authLoading, setAuthLoading] = useState(true);
   const [appointments, setAppointments] = useState([]);
   const [dashData, setDashData] = useState(false);
   const [profileData, setProfileData] = useState(false);
 
-  const setDToken = useCallback((next) => {
-    if (next) {
-      localStorage.setItem("dToken", next);
-      setDTokenState(next);
-    } else {
+  const logoutDoctor = useCallback(async () => {
+    try {
+      await signOut(auth);
+    } catch {
+      // ignore sign-out error
+    } finally {
       localStorage.removeItem("dToken");
       setDTokenState("");
+      setDoctorUid("");
+      setAppointments([]);
+      setDashData(false);
+      setProfileData(false);
     }
   }, []);
 
+  const setDToken = useCallback(
+    (next) => {
+      if (next) {
+        setDTokenState(next);
+      } else {
+        logoutDoctor();
+      }
+    },
+    [logoutDoctor]
+  );
+
   useEffect(() => {
+    localStorage.removeItem("dToken");
     setUnauthorizedHandler("dToken", () => {
-      localStorage.removeItem("dToken");
-      setDTokenState("");
+      logoutDoctor();
     });
+  }, [logoutDoctor]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        setDTokenState("");
+        setDoctorUid("");
+        setAuthLoading(false);
+        return;
+      }
+
+      try {
+        const tokenResult = await firebaseUser.getIdTokenResult();
+        if (tokenResult.claims?.role === "doctor") {
+          setDTokenState(tokenResult.token);
+          setDoctorUid(firebaseUser.uid);
+        } else {
+          setDTokenState("");
+          setDoctorUid("");
+        }
+      } catch {
+        setDTokenState("");
+        setDoctorUid("");
+      } finally {
+        setAuthLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const getAppointments = useCallback(async () => {
-    if (!localStorage.getItem("dToken")) return;
+    if (!auth.currentUser) return;
     try {
       const { data } = await doctorApi.get("/api/doctor/appointments");
       if (data.success) {
@@ -118,7 +164,11 @@ const DoctorContextProvider = (props) => {
     backendUrl,
     dToken,
     setDToken,
+    doctorUid,
+    authLoading,
+    logoutDoctor,
     appointments,
+    setAppointments,
     getAppointments,
     completeAppointment,
     cancelAppointment,

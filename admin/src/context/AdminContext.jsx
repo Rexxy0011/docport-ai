@@ -1,44 +1,84 @@
 import { createContext, useCallback, useEffect, useState } from "react";
+import { onAuthStateChanged, signOut } from "firebase/auth";
 import { toast } from "react-hot-toast";
+import { auth } from "../config/firebase";
 import {
   adminApi,
   apiErrorMessage,
   setUnauthorizedHandler,
 } from "../utils/apiClient";
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const AdminContext = createContext();
 
 const AdminContextProvider = (props) => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
-  const [aToken, setATokenState] = useState(
-    () => localStorage.getItem("aToken") || ""
-  );
+  const [aToken, setATokenState] = useState("");
+  const [authLoading, setAuthLoading] = useState(true);
   const [doctors, setDoctors] = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [dashData, setDashData] = useState(false);
 
-  const setAToken = useCallback((next) => {
-    if (next) {
-      localStorage.setItem("aToken", next);
-      setATokenState(next);
-    } else {
+  const logoutAdmin = useCallback(async () => {
+    try {
+      await signOut(auth);
+    } catch {
+      // ignore sign-out error
+    } finally {
       localStorage.removeItem("aToken");
       setATokenState("");
+      setDoctors([]);
+      setAppointments([]);
+      setDashData(false);
     }
   }, []);
 
+  const setAToken = useCallback(
+    (next) => {
+      if (next) {
+        setATokenState(next);
+      } else {
+        logoutAdmin();
+      }
+    },
+    [logoutAdmin]
+  );
+
   useEffect(() => {
+    localStorage.removeItem("aToken");
     setUnauthorizedHandler("aToken", () => {
-      localStorage.removeItem("aToken");
-      setATokenState("");
+      logoutAdmin();
     });
+  }, [logoutAdmin]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        setATokenState("");
+        setAuthLoading(false);
+        return;
+      }
+
+      try {
+        const tokenResult = await firebaseUser.getIdTokenResult();
+        if (tokenResult.claims?.role === "admin") {
+          setATokenState(tokenResult.token);
+        } else {
+          setATokenState("");
+        }
+      } catch {
+        setATokenState("");
+      } finally {
+        setAuthLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const getAllDoctors = useCallback(async () => {
     try {
-      const { data } = await adminApi.post("/api/admin/all-Doctors", {});
+      const { data } = await adminApi.post("/api/admin/all-doctors", {});
       if (data.success) {
         setDoctors(data.doctors);
       } else {
@@ -117,6 +157,8 @@ const AdminContextProvider = (props) => {
   const value = {
     aToken,
     setAToken,
+    authLoading,
+    logoutAdmin,
     backendUrl,
     doctors,
     getAllDoctors,

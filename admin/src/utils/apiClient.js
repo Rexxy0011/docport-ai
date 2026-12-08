@@ -1,4 +1,5 @@
 import axios from "axios";
+import { auth } from "../config/firebase";
 
 const unauthorizedHandlers = {};
 
@@ -11,10 +12,10 @@ const createApiClient = (tokenKey) => {
     baseURL: import.meta.env.VITE_BACKEND_URL,
   });
 
-  client.interceptors.request.use((config) => {
-    const token = localStorage.getItem(tokenKey);
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+  client.interceptors.request.use(async (config) => {
+    if (!config.headers?.Authorization && auth.currentUser) {
+      const idToken = await auth.currentUser.getIdToken();
+      config.headers.Authorization = `Bearer ${idToken}`;
     }
     return config;
   });
