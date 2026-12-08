@@ -38,6 +38,9 @@ const VoiceAssistantWidget = () => {
     <elevenlabs-convai
       agent-id={agentId}
       dynamic-variables={dynamicVariables}
+      dismissible="true"
+      show-resize-button="true"
+      mobile-fullscreen="false"
     />
   );
 };
