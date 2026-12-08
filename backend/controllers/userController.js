@@ -17,6 +17,7 @@ import {
   toUserProfile,
 } from "../utils/firestoreHelpers.js";
 import {
+  chargeSquarePayment,
   createSquareCheckoutLink,
   isSquareConfigured,
   verifySquareOrderPayment,
@@ -538,6 +539,14 @@ const verifyPayment = async (req, res) => {
         .json({ success: false, message: "Unauthorized action" });
     }
 
+    if (appointment.payment) {
+      return res.json({
+        success: true,
+        message: "Payment verified successfully",
+        receiptUrl: appointment.squareReceiptUrl || "",
+      });
+    }
+
     const squareOrderId = appointment.squareOrderId || lookupOrderId;
     if (!squareOrderId) {
       return res
@@ -583,6 +592,123 @@ const verifyPayment = async (req, res) => {
   }
 };
 
+const getPaymentConfig = async (req, res) => {
+  return res.json({
+    success: true,
+    applicationId: (process.env.SQUARE_APPLICATION_ID || "").trim(),
+    locationId: (process.env.SQUARE_LOCATION_ID || "").trim(),
+    environment:
+      process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox",
+  });
+};
+
+const processPayment = async (req, res) => {
+  try {
+    const userId = req.userId || req.auth?.uid || req.body?.userId;
+    const { appointmentId, sourceId } = req.body || {};
+
+    if (!appointmentId || !sourceId) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Appointment ID and payment token are required" });
+    }
+
+    if (!isSquareConfigured()) {
+      return res
+        .status(503)
+        .json({ success: false, message: "Payment gateway is not configured" });
+    }
+
+    const db = getDb();
+    const apptRef = db
+      .collection(COLLECTIONS.APPOINTMENTS)
+      .doc(String(appointmentId));
+    const apptSnap = await apptRef.get();
+
+    if (!apptSnap.exists) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Appointment not found" });
+    }
+
+    const appointment = apptSnap.data();
+    if (String(appointment.userId) !== String(userId)) {
+      return res
+        .status(403)
+        .json({ success: false, message: "Unauthorized action" });
+    }
+    if (appointment.cancelled) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Appointment is cancelled" });
+    }
+    if (appointment.payment) {
+      return res.json({
+        success: true,
+        paymentId: appointment.squarePaymentId || "",
+        receiptUrl: appointment.squareReceiptUrl || "",
+        message: "Appointment already paid",
+      });
+    }
+
+    const expiresMs = appointment.paymentExpiresAt?.toMillis
+      ? appointment.paymentExpiresAt.toMillis()
+      : appointment.paymentExpiresAt
+      ? new Date(appointment.paymentExpiresAt).getTime()
+      : null;
+
+    if (expiresMs && expiresMs <= Date.now()) {
+      await sweepExpiredOnlineBookings({ docId: appointment.docId });
+      return res
+        .status(409)
+        .json({ success: false, message: "Payment window expired" });
+    }
+
+    const userSnap = await db.collection(COLLECTIONS.USERS).doc(userId).get();
+    const email = userSnap.exists
+      ? userSnap.data()?.email || req.auth?.email
+      : req.auth?.email;
+
+    const result = await chargeSquarePayment({
+      sourceId,
+      appointmentId: apptSnap.id,
+      amountGbp: appointment.amount,
+      patientEmail: email,
+      description: `Consultation with ${appointment.docData?.name || "DocPort Doctor"}`,
+    });
+
+    if (!result.paid) {
+      return res
+        .status(402)
+        .json({ success: false, message: "Card payment was declined" });
+    }
+
+    await apptRef.update({
+      payment: true,
+      paymentProvider: "square",
+      squarePaymentId: result.paymentId,
+      squareReceiptUrl: result.receiptUrl,
+      paymentExpiresAt: FieldValue.delete(),
+      updatedAt: Timestamp.now(),
+    });
+
+    return res.json({
+      success: true,
+      paymentId: result.paymentId,
+      receiptUrl: result.receiptUrl,
+      message: "Payment completed successfully",
+    });
+  } catch (error) {
+    const squareErrors = error?.response?.data?.errors;
+    const detail =
+      Array.isArray(squareErrors) && squareErrors[0]?.detail
+        ? squareErrors[0].detail
+        : "Payment could not be processed";
+    console.log(error?.response?.data || error);
+    return res.status(402).json({ success: false, message: detail });
+  }
+};
+
 export {
   syncUserProfile,
   getProfile,
@@ -592,4 +718,6 @@ export {
   cancelAppointment,
   initiatePayment,
   verifyPayment,
+  getPaymentConfig,
+  processPayment,
 };

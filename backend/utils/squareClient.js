@@ -112,3 +112,49 @@ export const verifySquareOrderPayment = async (squareOrderId) => {
     orderId: order.id,
   };
 };
+
+export const chargeSquarePayment = async ({
+  sourceId,
+  appointmentId,
+  amountGbp,
+  patientEmail,
+  description,
+}) => {
+  const amountPence = Math.round(Number(amountGbp) * 100);
+  const payload = {
+    source_id: String(sourceId),
+    idempotency_key: crypto.randomUUID(),
+    amount_money: {
+      amount: amountPence,
+      currency: "GBP",
+    },
+    location_id: process.env.SQUARE_LOCATION_ID,
+    reference_id: String(appointmentId),
+    note: description || `DocPort Appointment ${appointmentId}`,
+    autocomplete: true,
+  };
+
+  if (patientEmail) {
+    payload.buyer_email_address = patientEmail;
+  }
+
+  const response = await axios.post(
+    `${getSquareBaseUrl()}/v2/payments`,
+    payload,
+    { headers: getSquareHeaders() }
+  );
+
+  const payment = response.data?.payment;
+  if (!payment?.id) {
+    throw new Error("Square did not return a payment confirmation");
+  }
+
+  const paid = payment.status === "COMPLETED" || payment.status === "APPROVED";
+  return {
+    paid,
+    paymentId: payment.id,
+    status: payment.status,
+    receiptUrl: payment.receipt_url || "",
+    amountPence: Number(payment.amount_money?.amount || amountPence),
+  };
+};

@@ -8,6 +8,8 @@ import {
   cancelAppointment,
   initiatePayment,
   verifyPayment,
+  getPaymentConfig,
+  processPayment,
 } from "../controllers/userController.js";
 import authUser from "../middleware/authUser.js";
 import { verifyFirebaseToken } from "../middleware/authFirebase.js";
@@ -34,6 +36,8 @@ userRouter.get("/appointments", authUser, listAppointment);
 userRouter.post("/cancel-appointment", authUser, cancelAppointment);
 userRouter.post("/initiate-payment", authUser, initiatePayment);
 userRouter.post("/verify-payment", authUser, verifyPayment);
+userRouter.get("/payment-config", authUser, getPaymentConfig);
+userRouter.post("/process-payment", authUser, processPayment);
 
 userRouter.post(
   "/update-profile",
