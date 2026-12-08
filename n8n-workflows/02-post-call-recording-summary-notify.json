@@ -1,0 +1,359 @@
+{
+  "name": "DocPort 02 - Post-Call Recording, AI Summary & Emails",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "docport/elevenlabs-post-call",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "node-wh-postcall",
+      "name": "Webhook - ElevenLabs Post-Call",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 320],
+      "webhookId": "docport-elevenlabs-post-call"
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json.body || $input.first().json;\nconst data = payload.data || payload;\nconst conversationId = data.conversation_id || payload.conversation_id || '';\nconst transcriptArr = Array.isArray(data.transcript) ? data.transcript : [];\nconst transcriptText = typeof data.transcript === 'string'\n  ? data.transcript\n  : transcriptArr.map((t) => `${t.role || 'speaker'}: ${t.message || t.text || ''}`).join('\\n');\n\nreturn [{\n  json: {\n    conversationId,\n    transcriptText,\n    hasAudio: Boolean(conversationId)\n  }\n}];"
+      },
+      "id": "node-code-extract",
+      "name": "Extract Conversation & Transcript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 320]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.elevenlabs.io/v1/convai/conversations/{{$json.conversationId}}/audio",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xi-api-key",
+              "value": "={{$env.ELEVENLABS_API_KEY}}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "audioFile",
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-http-el-audio",
+      "name": "Fetch ElevenLabs Audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloudinary.com/v1_1/{{$env.CLOUDINARY_CLOUD_NAME}}/video/upload",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "audioFile"
+            },
+            {
+              "name": "upload_preset",
+              "value": "={{$env.CLOUDINARY_UPLOAD_PRESET}}"
+            },
+            {
+              "name": "folder",
+              "value": "docport/call-recordings"
+            },
+            {
+              "name": "public_id",
+              "value": "={{$('Extract Conversation & Transcript').first().json.conversationId}}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-http-cloudinary",
+      "name": "Upload Audio to Cloudinary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{$env.GEMINI_API_KEY}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Extract a concise pre-visit medical intake summary from this clinic receptionist call transcript. Return ONLY valid JSON with keys: chiefComplaint (string), symptoms (array of strings), duration (string), urgency (one of low, medium, high), notes (string). Transcript:\\n' + $('Extract Conversation & Transcript').first().json.transcriptText }] }], generationConfig: { responseMimeType: 'application/json' } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-http-gemini",
+      "name": "Gemini - Extract Intake Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 440]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition",
+        "options": {}
+      },
+      "id": "node-merge-artifacts",
+      "name": "Merge Recording & Summary",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1140, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const extracted = $('Extract Conversation & Transcript').first().json;\nconst cloudinary = $('Upload Audio to Cloudinary').first().json || {};\nconst gemini = $('Gemini - Extract Intake Summary').first().json || {};\n\nlet intakeSummary = {\n  chiefComplaint: '',\n  symptoms: [],\n  duration: '',\n  urgency: 'low',\n  notes: ''\n};\n\ntry {\n  const text = gemini.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\n  const parsed = JSON.parse(text);\n  intakeSummary = {\n    chiefComplaint: parsed.chiefComplaint || '',\n    symptoms: Array.isArray(parsed.symptoms) ? parsed.symptoms : [],\n    duration: parsed.duration || '',\n    urgency: ['low', 'medium', 'high'].includes(String(parsed.urgency || '').toLowerCase()) ? String(parsed.urgency).toLowerCase() : 'low',\n    notes: parsed.notes || ''\n  };\n} catch {}\n\nreturn [{\n  json: {\n    conversationId: extracted.conversationId,\n    callRecordingUrl: cloudinary.secure_url || '',\n    callTranscript: extracted.transcriptText || '',\n    intakeSummary\n  }\n}];"
+      },
+      "id": "node-code-prepare",
+      "name": "Prepare Attach Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.DOCPORT_API_URL}}/api/integrations/attach-call-record",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.DOCPORT_INTEGRATION_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-http-attach",
+      "name": "DocPort API - Attach Call Record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1600, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.RESEND_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $env.RESEND_FROM_EMAIL, to: [$json.patientEmail], subject: 'Your DocPort Appointment Confirmation', html: `<p>Hi ${$json.patientName || 'there'},</p><p>Your appointment with <strong>${$json.doctorName}</strong> is confirmed for <strong>${$json.appointment?.slotDate}</strong> at <strong>${$json.appointment?.slotTime}</strong>.</p><p>Fee: £${$json.appointment?.amount}</p><p>Clinic: ${$json.appointment?.docData?.address?.line1 || ''}, ${$json.appointment?.docData?.address?.line2 || ''}</p><p>Kind regards,<br/>DocPort London</p>` }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-resend-patient",
+      "name": "Resend - Email Patient Confirmation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1880, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.RESEND_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $env.RESEND_FROM_EMAIL, to: [$json.doctorEmail], subject: `New Voice Booking: ${$json.patientName} (${$json.appointment?.slotDate} ${$json.appointment?.slotTime})`, html: `<p>Hello ${$json.doctorName},</p><p>A new patient booked via the DocPort Voice Receptionist:</p><ul><li><strong>Patient:</strong> ${$json.patientName} (${$json.patientEmail})</li><li><strong>Slot:</strong> ${$json.appointment?.slotDate} at ${$json.appointment?.slotTime}</li><li><strong>Chief Complaint:</strong> ${$json.appointment?.intakeSummary?.chiefComplaint || 'Not provided'}</li><li><strong>Symptoms:</strong> ${($json.appointment?.intakeSummary?.symptoms || []).join(', ') || 'None listed'} (${$json.appointment?.intakeSummary?.duration || 'unspecified'})</li><li><strong>Urgency:</strong> ${$json.appointment?.intakeSummary?.urgency || 'low'}</li><li><strong>Notes:</strong> ${$json.appointment?.intakeSummary?.notes || 'None'}</li></ul><p><a href=\"${$env.DOCPORT_ADMIN_URL}/doctor-appointments?appointmentId=${$json.appointmentId}\">Open Patient Brief & Call Recording</a></p>` }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-resend-doctor",
+      "name": "Resend - Email Doctor Brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1880, 440]
+    }
+  ],
+  "connections": {
+    "Webhook - ElevenLabs Post-Call": {
+      "main": [
+        [
+          {
+            "node": "Extract Conversation & Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Conversation & Transcript": {
+      "main": [
+        [
+          {
+            "node": "Fetch ElevenLabs Audio",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gemini - Extract Intake Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch ElevenLabs Audio": {
+      "main": [
+        [
+          {
+            "node": "Upload Audio to Cloudinary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Audio to Cloudinary": {
+      "main": [
+        [
+          {
+            "node": "Merge Recording & Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Extract Intake Summary": {
+      "main": [
+        [
+          {
+            "node": "Merge Recording & Summary",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Recording & Summary": {
+      "main": [
+        [
+          {
+            "node": "Prepare Attach Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Attach Payload": {
+      "main": [
+        [
+          {
+            "node": "DocPort API - Attach Call Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DocPort API - Attach Call Record": {
+      "main": [
+        [
+          {
+            "node": "Resend - Email Patient Confirmation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Resend - Email Doctor Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "versionId": "1"
+}
