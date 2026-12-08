@@ -12,6 +12,7 @@ import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import PaymentSuccess from "./pages/PaymentSuccess";
 import ProtectedRoute from "./components/ProtectedRoute";
+import VoiceAssistantWidget from "./components/VoiceAssistantWidget";
 
 import { Toaster } from "react-hot-toast";
 
@@ -68,6 +69,7 @@ const App = () => {
         />
       </Routes>
       <Footer />
+      <VoiceAssistantWidget />
     </div>
   );
 };
