@@ -1,7 +1,6 @@
 import express from "express";
 import {
-  registerUser,
-  loginUser,
+  syncUserProfile,
   getProfile,
   updateProfile,
   bookAppointment,
@@ -9,19 +8,26 @@ import {
   cancelAppointment,
   initiatePayment,
   verifyPayment,
-  sendResetOtp,
-  resetPassword,
 } from "../controllers/userController.js";
 import authUser from "../middleware/authUser.js";
+import { verifyFirebaseToken } from "../middleware/authFirebase.js";
 import upload from "../middleware/multer.js";
 import { createAuthLimiter } from "../middleware/rateLimiters.js";
 
 const userRouter = express.Router();
 
-userRouter.post("/register", createAuthLimiter(), registerUser);
-userRouter.post("/login", createAuthLimiter(), loginUser);
-userRouter.post("/forgot-password", createAuthLimiter(), sendResetOtp);
-userRouter.post("/reset-password", createAuthLimiter(), resetPassword);
+userRouter.post(
+  "/sync-profile",
+  createAuthLimiter(),
+  verifyFirebaseToken,
+  syncUserProfile
+);
+userRouter.post(
+  "/register",
+  createAuthLimiter(),
+  verifyFirebaseToken,
+  syncUserProfile
+);
 userRouter.post("/get-profile", authUser, getProfile);
 userRouter.post("/book-appointment", authUser, bookAppointment);
 userRouter.get("/appointments", authUser, listAppointment);
