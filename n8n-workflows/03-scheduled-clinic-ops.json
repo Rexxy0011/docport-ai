@@ -1,0 +1,301 @@
+{
+  "name": "DocPort 03 - Scheduled Reminders & Daily Doctor Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "node-cron-hourly",
+      "name": "Schedule - Hourly Reminders",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 220]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.DOCPORT_API_URL}}/api/integrations/upcoming?hoursAhead=24&windowMinutes=30",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.DOCPORT_INTEGRATION_API_KEY}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-http-24h",
+      "name": "Fetch 24h Upcoming Appointments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 120]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.DOCPORT_API_URL}}/api/integrations/upcoming?hoursAhead=2&windowMinutes=30",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.DOCPORT_INTEGRATION_API_KEY}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-http-2h",
+      "name": "Fetch 2h Upcoming Appointments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const list = $input.first().json.appointments || [];\nreturn list.filter((a) => a.patientEmail).map((appt) => ({ json: { ...appt, reminderWindow: '24 hours' } }));"
+      },
+      "id": "node-split-24h",
+      "name": "Split 24h Appointments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const list = $input.first().json.appointments || [];\nreturn list.filter((a) => a.patientEmail).map((appt) => ({ json: { ...appt, reminderWindow: '2 hours' } }));"
+      },
+      "id": "node-split-2h",
+      "name": "Split 2h Appointments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.RESEND_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $env.RESEND_FROM_EMAIL, to: [$json.patientEmail], subject: `Reminder: Appointment with ${$json.docData?.name || 'your doctor'} in ${$json.reminderWindow}`, html: `<p>Hi ${$json.userData?.name || 'there'},</p><p>This is a friendly reminder that your appointment with <strong>${$json.docData?.name}</strong> is coming up in <strong>${$json.reminderWindow}</strong>.</p><p><strong>Date & Time:</strong> ${$json.slotDate} at ${$json.slotTime}<br/><strong>Clinic:</strong> ${$json.docData?.address?.line1 || ''}, ${$json.docData?.address?.line2 || ''}</p><p>See you soon,<br/>DocPort</p>` }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-resend-reminder",
+      "name": "Resend - Send Patient Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 220]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "node-cron-digest",
+      "name": "Schedule - 07:30 AM Daily Doctor Digest",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 600]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.DOCPORT_API_URL}}/api/integrations/upcoming?date={{$now.setZone('Europe/London').toFormat('yyyy-M-d')}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.DOCPORT_INTEGRATION_API_KEY}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-http-today",
+      "name": "Fetch Today Appointments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "const groups = $input.first().json.byDoctor || [];\nconst adminUrl = $env.DOCPORT_ADMIN_URL || '';\nreturn groups.filter((g) => g.doctorEmail && g.appointments.length > 0).map((g) => {\n  const rows = g.appointments.map((a) => `<li><strong>${a.slotTime}</strong>: ${a.userData?.name || 'Patient'} (${a.bookedVia === 'voice' ? 'Voice AI' : 'Web'}) - <a href=\"${adminUrl}/doctor-appointments?appointmentId=${a.id}\">View brief</a></li>`).join('');\n  return {\n    json: {\n      doctorEmail: g.doctorEmail,\n      doctorName: g.doctorName,\n      count: g.appointments.length,\n      htmlList: `<ul>${rows}</ul>`\n    }\n  };\n});"
+      },
+      "id": "node-split-doctors",
+      "name": "Build Per-Doctor Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 600]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.RESEND_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $env.RESEND_FROM_EMAIL, to: [$json.doctorEmail], subject: `Today's Clinic Schedule (${$json.count} appointment${$json.count === 1 ? '' : 's'})`, html: `<p>Good morning ${$json.doctorName},</p><p>Here are your scheduled appointments for today:</p>${$json.htmlList}<p>Have a great day,<br/>DocPort</p>` }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-resend-digest",
+      "name": "Resend - Email Daily Doctor Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 600]
+    }
+  ],
+  "connections": {
+    "Schedule - Hourly Reminders": {
+      "main": [
+        [
+          {
+            "node": "Fetch 24h Upcoming Appointments",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch 2h Upcoming Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch 24h Upcoming Appointments": {
+      "main": [
+        [
+          {
+            "node": "Split 24h Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch 2h Upcoming Appointments": {
+      "main": [
+        [
+          {
+            "node": "Split 2h Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split 24h Appointments": {
+      "main": [
+        [
+          {
+            "node": "Resend - Send Patient Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split 2h Appointments": {
+      "main": [
+        [
+          {
+            "node": "Resend - Send Patient Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule - 07:30 AM Daily Doctor Digest": {
+      "main": [
+        [
+          {
+            "node": "Fetch Today Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Today Appointments": {
+      "main": [
+        [
+          {
+            "node": "Build Per-Doctor Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Per-Doctor Digest": {
+      "main": [
+        [
+          {
+            "node": "Resend - Email Daily Doctor Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "versionId": "1"
+}
