@@ -1,4 +1,5 @@
 import React, { useContext, useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { AppContext } from "../context/AppContext";
 import { toast } from "react-hot-toast";
 import apiClient, { apiErrorMessage } from "../utils/apiClient";
@@ -35,6 +36,7 @@ const formatCountdown = (ms) => {
 };
 
 const MyAppointments = () => {
+  const navigate = useNavigate();
   const { token, currencySymbol, getDoctorsData } = useContext(AppContext);
   const [appointments, setAppointments] = useState([]);
   const [now, setNow] = useState(() => Date.now());
@@ -72,19 +74,8 @@ const MyAppointments = () => {
     }
   };
 
-  const handlePay = async (appointment) => {
-    try {
-      const { data } = await apiClient.post("/api/user/initiate-payment", {
-        appointmentId: appointment._id,
-      });
-      if (data.success) {
-        window.location.href = data.authorization_url;
-      } else {
-        toast.error(data.message);
-      }
-    } catch (error) {
-      toast.error(apiErrorMessage(error, "Payment initialization failed"));
-    }
+  const handlePay = (appointment) => {
+    navigate(`/checkout/${appointment._id}`);
   };
 
   useEffect(() => {

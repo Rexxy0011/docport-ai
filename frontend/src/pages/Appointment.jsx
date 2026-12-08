@@ -122,7 +122,11 @@ const Appointment = () => {
       if (data.success) {
         toast.success(data.message);
         getDoctorsData();
-        navigate("/my-appointments");
+        if (paymentMethod === "online" && data.appointmentId) {
+          navigate(`/checkout/${data.appointmentId}`);
+        } else {
+          navigate("/my-appointments");
+        }
       } else {
         toast.error(data.message);
       }
