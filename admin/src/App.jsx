@@ -15,8 +15,16 @@ import DoctorAppointment from "./pages/Doctor/DoctorAppointment";
 import DoctorProfile from "./pages/Doctor/DoctorProfile";
 
 const App = () => {
-  const { aToken } = useContext(AdminContext);
-  const { dToken } = useContext(DoctorContext);
+  const { aToken, authLoading: adminAuthLoading } = useContext(AdminContext);
+  const { dToken, authLoading: doctorAuthLoading } = useContext(DoctorContext);
+
+  if (adminAuthLoading || doctorAuthLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f8f9fd] text-gray-500 text-sm">
+        Loading session...
+      </div>
+    );
+  }
 
   if (!aToken && !dToken) {
     return (

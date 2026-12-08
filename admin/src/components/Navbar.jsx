@@ -5,19 +5,21 @@ import { useNavigate } from "react-router-dom";
 import { DoctorContext } from "../context/DoctorContext";
 
 const Navbar = () => {
-  const { aToken, setAToken } = useContext(AdminContext);
-  const { dToken, setDToken } = useContext(DoctorContext);
+  const { aToken, logoutAdmin } = useContext(AdminContext);
+  const { dToken, logoutDoctor } = useContext(DoctorContext);
   const navigate = useNavigate();
-  const logout = () => {
+
+  const logout = async () => {
+    if (aToken) await logoutAdmin();
+    if (dToken) await logoutDoctor();
     navigate("/");
-    if (aToken) setAToken("");
-    if (dToken) setDToken("");
   };
+
   return (
     <div className="flex justify-between items-center px-4 sm:px-10 py-3 border-b bg-white">
       <div className="flex items-center gap-2 text-xs">
         <img
-          className="w-36 sm:w-40 cursor-pointer"
+          className="w-28 sm:w-32 cursor-pointer"
           src={assets.admin_logo}
           alt=""
         />
@@ -27,7 +29,7 @@ const Navbar = () => {
       </div>
       <button
         onClick={logout}
-        className="bg-primary text-white text-sm px-10 py-2 rounded-full"
+        className="bg-primary text-white text-sm px-10 py-2 rounded-full cursor-pointer"
       >
         Logout
       </button>
