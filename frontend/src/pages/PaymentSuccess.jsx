@@ -7,7 +7,9 @@ import apiClient, { apiErrorMessage } from "../utils/apiClient";
 const PaymentSuccess = () => {
   const { getDoctorsData, authLoading, token } = useContext(AppContext);
   const [params] = useSearchParams();
-  const reference = params.get("reference");
+  const appointmentId = params.get("appointmentId") || "";
+  const orderId = params.get("orderId") || "";
+  const reference = params.get("reference") || params.get("transactionId") || "";
   const navigate = useNavigate();
 
   const hasRun = useRef(false);
@@ -19,7 +21,7 @@ const PaymentSuccess = () => {
     if (hasRun.current) return;
     hasRun.current = true;
 
-    if (!reference) {
+    if (!appointmentId && !orderId && !reference) {
       setStatus("error");
       setErrorMsg("Missing payment reference.");
       return;
@@ -28,6 +30,8 @@ const PaymentSuccess = () => {
     const verifyPayment = async () => {
       try {
         const { data } = await apiClient.post("/api/user/verify-payment", {
+          appointmentId,
+          orderId,
           reference,
         });
 
@@ -50,7 +54,15 @@ const PaymentSuccess = () => {
     };
 
     verifyPayment();
-  }, [authLoading, token, reference, navigate, getDoctorsData]);
+  }, [
+    authLoading,
+    token,
+    appointmentId,
+    orderId,
+    reference,
+    navigate,
+    getDoctorsData,
+  ]);
 
   return (
     <div className="p-6 text-center">
@@ -82,7 +94,7 @@ const PaymentSuccess = () => {
           <p className="text-gray-500 mt-2">{errorMsg}</p>
           <button
             onClick={() => navigate("/my-appointments")}
-            className="mt-4 bg-primary text-white text-sm px-6 py-2 rounded-full"
+            className="mt-4 bg-primary text-white text-sm px-6 py-2 rounded-full cursor-pointer"
           >
             Back to My Appointments
           </button>

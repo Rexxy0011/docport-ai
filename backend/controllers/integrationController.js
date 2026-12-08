@@ -1,6 +1,5 @@
 import crypto from "crypto";
 import validator from "validator";
-import axios from "axios";
 import { getAuth, getDb, Timestamp } from "../config/firebaseAdmin.js";
 import sweepExpiredOnlineBookings from "../utils/sweepExpiredBookings.js";
 import {
@@ -12,6 +11,10 @@ import {
   serializeDoc,
   toUserProfile,
 } from "../utils/firestoreHelpers.js";
+import {
+  createSquareCheckoutLink,
+  isSquareConfigured,
+} from "../utils/squareClient.js";
 
 const GENERIC_ERROR = "Something went wrong";
 const ONLINE_PAYMENT_TTL_MS = 15 * 60 * 1000;
@@ -426,27 +429,26 @@ const voiceBookAppointment = async (req, res) => {
     });
 
     let paymentUrl = null;
-    if (paymentMethod === "online" && process.env.PAYSTACK_SECRET_KEY) {
+    if (paymentMethod === "online" && isSquareConfigured()) {
       const callbackUrl =
         process.env.PAYMENT_CALLBACK_URL ||
         "https://docport-eta.vercel.app/payment-success";
 
-      const paystackRes = await axios.post(
-        "https://api.paystack.co/transaction/initialize",
-        {
-          email: patientProfile.email,
-          amount: Math.round(Number(booked.amount) * 100),
-          metadata: { appointmentId: booked.appointmentId },
-          callback_url: callbackUrl,
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
-            "Content-Type": "application/json",
-          },
-        }
-      );
-      paymentUrl = paystackRes.data?.data?.authorization_url || null;
+      const checkout = await createSquareCheckoutLink({
+        appointmentId: booked.appointmentId,
+        amountGbp: booked.amount,
+        description: `Consultation with ${booked.doctorName || "DocPort Doctor"}`,
+        patientEmail: patientProfile.email,
+        callbackUrl,
+      });
+
+      paymentUrl = checkout.url;
+      await apptRef.update({
+        squareOrderId: checkout.orderId,
+        squarePaymentLinkId: checkout.paymentLinkId,
+        paymentProvider: "square",
+        updatedAt: Timestamp.now(),
+      });
     }
 
     const createdSnap = await apptRef.get();

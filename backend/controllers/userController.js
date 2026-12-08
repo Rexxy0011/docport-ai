@@ -1,5 +1,4 @@
 import { v2 as cloudinary } from "cloudinary";
-import axios from "axios";
 import {
   getDb,
   getAuth,
@@ -17,9 +16,13 @@ import {
   toMillis,
   toUserProfile,
 } from "../utils/firestoreHelpers.js";
+import {
+  createSquareCheckoutLink,
+  isSquareConfigured,
+  verifySquareOrderPayment,
+} from "../utils/squareClient.js";
 
 const GENERIC_ERROR = "Something went wrong";
-// Window for the user to complete online payment before the slot is released.
 const ONLINE_PAYMENT_TTL_MS = 15 * 60 * 1000;
 
 const parseAddressField = (address) => {
@@ -32,10 +35,6 @@ const parseAddressField = (address) => {
   }
 };
 
-// Creates/syncs a patient profile document in Firestore and ensures the
-// Firebase Auth user carries the trusted custom claim `{ role: "patient" }`.
-// Protected by `verifyFirebaseToken` (not `requireRole`) so newly registered
-// Firebase Auth users can bootstrap their profile immediately after sign-up.
 const syncUserProfile = async (req, res) => {
   try {
     const uid = req.auth?.uid;
@@ -50,7 +49,6 @@ const syncUserProfile = async (req, res) => {
     const userRecord = await auth.getUser(uid);
     const existingClaims = userRecord.customClaims || {};
 
-    // Never downgrade an admin or doctor account into a patient.
     if (existingClaims.role && existingClaims.role !== "patient") {
       return res.status(403).json({
         success: false,
@@ -213,7 +211,6 @@ const bookAppointment = async (req, res) => {
         .json({ success: false, message: "Invalid payment method" });
     }
 
-    // Reclaim slots from abandoned online checkouts before checking availability.
     await sweepExpiredOnlineBookings({ docId });
 
     const db = getDb();
@@ -276,7 +273,6 @@ const bookAppointment = async (req, res) => {
       bookedForDay.push(slotTime);
       slotsBooked[slotDate] = bookedForDay;
 
-      // Deterministic atomic lock prevents concurrent double-booking.
       tx.create(lockRef, {
         docId,
         slotDate,
@@ -330,7 +326,6 @@ const bookAppointment = async (req, res) => {
         .status(error.status)
         .json({ success: false, message: error.message });
     }
-    // Firestore ALREADY_EXISTS (gRPC code 6) from tx.create race
     if (error?.code === 6 || error?.code === "already-exists") {
       return res
         .status(409)
@@ -384,8 +379,6 @@ const cancelAppointment = async (req, res) => {
   }
 };
 
-// ======================== PAYSTACK PAYMENT ========================
-
 const initiatePayment = async (req, res) => {
   try {
     const userId = req.userId || req.auth?.uid || req.body?.userId;
@@ -397,11 +390,15 @@ const initiatePayment = async (req, res) => {
         .json({ success: false, message: "Missing appointmentId" });
     }
 
+    if (!isSquareConfigured()) {
+      return res
+        .status(503)
+        .json({ success: false, message: "Payment gateway is not configured" });
+    }
+
     const db = getDb();
-    const apptSnap = await db
-      .collection(COLLECTIONS.APPOINTMENTS)
-      .doc(appointmentId)
-      .get();
+    const apptRef = db.collection(COLLECTIONS.APPOINTMENTS).doc(appointmentId);
+    const apptSnap = await apptRef.get();
 
     if (!apptSnap.exists) {
       return res
@@ -456,25 +453,25 @@ const initiatePayment = async (req, res) => {
         ? `${req.headers.origin}/payment-success`
         : "https://docport-eta.vercel.app/payment-success");
 
-    const response = await axios.post(
-      "https://api.paystack.co/transaction/initialize",
-      {
-        email,
-        amount: Math.round(Number(appointment.amount) * 100), // paystack uses kobo
-        metadata: { appointmentId: apptSnap.id },
-        callback_url: callbackUrl,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
-          "Content-Type": "application/json",
-        },
-      }
-    );
+    const checkout = await createSquareCheckoutLink({
+      appointmentId: apptSnap.id,
+      amountGbp: appointment.amount,
+      description: `Consultation with ${appointment.docData?.name || "DocPort Doctor"}`,
+      patientEmail: email,
+      callbackUrl,
+    });
+
+    await apptRef.update({
+      squareOrderId: checkout.orderId,
+      squarePaymentLinkId: checkout.paymentLinkId,
+      paymentProvider: "square",
+      updatedAt: Timestamp.now(),
+    });
 
     return res.json({
       success: true,
-      authorization_url: response.data.data.authorization_url,
+      authorization_url: checkout.url,
+      orderId: checkout.orderId,
     });
   } catch (error) {
     console.log(error.response?.data || error);
@@ -487,42 +484,45 @@ const initiatePayment = async (req, res) => {
 const verifyPayment = async (req, res) => {
   try {
     const userId = req.userId || req.auth?.uid || req.body?.userId;
-    const { reference } = req.body || {};
+    const { appointmentId, orderId, reference } = req.body || {};
+    const lookupOrderId = orderId || reference || "";
 
-    if (!reference) {
+    if (!appointmentId && !lookupOrderId) {
       return res
         .status(400)
         .json({ success: false, message: "Missing payment reference" });
     }
 
-    const response = await axios.get(
-      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
-        },
-      }
-    );
-
-    const data = response.data.data;
-    if (data.status !== "success") {
+    if (!isSquareConfigured()) {
       return res
-        .status(402)
-        .json({ success: false, message: "Payment not successful" });
-    }
-
-    const appointmentId = data.metadata?.appointmentId;
-    if (!appointmentId) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Transaction missing appointment" });
+        .status(503)
+        .json({ success: false, message: "Payment gateway is not configured" });
     }
 
     const db = getDb();
-    const apptRef = db.collection(COLLECTIONS.APPOINTMENTS).doc(appointmentId);
-    const apptSnap = await apptRef.get();
+    let apptSnap = null;
 
-    if (!apptSnap.exists) {
+    if (appointmentId) {
+      const snap = await db
+        .collection(COLLECTIONS.APPOINTMENTS)
+        .doc(String(appointmentId))
+        .get();
+      if (snap.exists) {
+        apptSnap = snap;
+      }
+    }
+
+    if (!apptSnap && lookupOrderId) {
+      const querySnap = await db
+        .collection(COLLECTIONS.APPOINTMENTS)
+        .where("squareOrderId", "==", String(lookupOrderId))
+        .get();
+      if (!querySnap.empty) {
+        apptSnap = querySnap.docs[0];
+      }
+    }
+
+    if (!apptSnap) {
       return res
         .status(404)
         .json({ success: false, message: "Appointment not found" });
@@ -535,20 +535,37 @@ const verifyPayment = async (req, res) => {
         .json({ success: false, message: "Unauthorized action" });
     }
 
-    // Confirm Paystack charged the expected amount (kobo).
-    const expectedAmount = Math.round(Number(appointment.amount) * 100);
-    if (Number(data.amount) !== expectedAmount) {
+    const squareOrderId = appointment.squareOrderId || lookupOrderId;
+    if (!squareOrderId) {
+      return res
+        .status(400)
+        .json({ success: false, message: "No Square order linked to appointment" });
+    }
+
+    const result = await verifySquareOrderPayment(squareOrderId);
+    if (!result.paid) {
+      return res
+        .status(402)
+        .json({ success: false, message: "Payment not completed yet" });
+    }
+
+    const expectedPence = Math.round(Number(appointment.amount) * 100);
+    if (Number(result.paidPence) !== expectedPence) {
       return res
         .status(409)
         .json({ success: false, message: "Payment amount mismatch" });
     }
 
     if (!appointment.payment) {
-      await apptRef.update({
-        payment: true,
-        paymentExpiresAt: FieldValue.delete(),
-        updatedAt: Timestamp.now(),
-      });
+      await db
+        .collection(COLLECTIONS.APPOINTMENTS)
+        .doc(apptSnap.id)
+        .update({
+          payment: true,
+          paymentProvider: "square",
+          paymentExpiresAt: FieldValue.delete(),
+          updatedAt: Timestamp.now(),
+        });
     }
 
     return res.json({
