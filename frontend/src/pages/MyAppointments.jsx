@@ -3,7 +3,7 @@ import { AppContext } from "../context/AppContext";
 import { toast } from "react-hot-toast";
 import apiClient, { apiErrorMessage } from "../utils/apiClient";
 
-const months = [
+const MONTHS = [
   "",
   "Jan",
   "Feb",
@@ -20,10 +20,10 @@ const months = [
 ];
 
 const slotDateFormat = (slotDate) => {
-  const dateArray = slotDate.split("-");
-  return (
-    dateArray[0] + " " + months[Number(dateArray[1])] + " " + dateArray[2]
-  );
+  if (!slotDate) return "";
+  const dateArray = String(slotDate).split("-");
+  if (dateArray.length !== 3) return slotDate;
+  return `${dateArray[2]} ${MONTHS[Number(dateArray[1])] || dateArray[1]} ${dateArray[0]}`;
 };
 
 const formatCountdown = (ms) => {
@@ -35,7 +35,7 @@ const formatCountdown = (ms) => {
 };
 
 const MyAppointments = () => {
-  const { token, getDoctorsData } = useContext(AppContext);
+  const { token, currencySymbol, getDoctorsData } = useContext(AppContext);
   const [appointments, setAppointments] = useState([]);
   const [now, setNow] = useState(() => Date.now());
 
@@ -48,7 +48,7 @@ const MyAppointments = () => {
     try {
       const { data } = await apiClient.get("/api/user/appointments");
       if (data.success) {
-        setAppointments([...data.appointments].reverse());
+        setAppointments(data.appointments);
       }
     } catch (error) {
       toast.error(apiErrorMessage(error));
@@ -110,7 +110,7 @@ const MyAppointments = () => {
           >
             <div>
               <img
-                className="w-32 h-32 object-cover bg-indigo-50 rounded"
+                className="w-32 h-32 object-cover object-top bg-indigo-50 rounded"
                 src={item.docData?.image}
                 alt={item.docData?.name || "Doctor"}
               />
@@ -121,17 +121,22 @@ const MyAppointments = () => {
                 {item.docData?.name}
               </p>
 
-              <p className="capitalize">{item.docData?.speciality}</p>
+              <p>{item.docData?.speciality}</p>
 
-              <p className="text-zinc-700 font-medium mt-2">Address:</p>
+              <p className="text-zinc-700 font-medium mt-2">Clinic:</p>
               <p className="text-sm">{item.docData?.address?.line1}</p>
               <p className="text-sm">{item.docData?.address?.line2}</p>
 
               <p className="text-sm mt-2">
                 <span className="font-medium text-neutral-700">
-                  Date & Time:
+                  Date &amp; Time:{" "}
                 </span>
-                {slotDateFormat(item.slotDate)} | {item.slotTime}
+                {slotDateFormat(item.slotDate)} at {item.slotTime}
+              </p>
+              <p className="text-sm mt-1">
+                <span className="font-medium text-neutral-700">Fee: </span>
+                {currencySymbol}
+                {Number(item.amount || 0).toLocaleString()}
               </p>
             </div>
 
@@ -154,7 +159,7 @@ const MyAppointments = () => {
                     {showPay && (
                       <button
                         onClick={() => handlePay(item)}
-                        className="text-sm text-stone-500 text-center sm:min-w-40 py-2 border rounded hover:bg-primary hover:text-white transition-all duration-300"
+                        className="text-sm text-stone-500 text-center sm:min-w-40 py-2 border rounded hover:bg-primary hover:text-white transition-all duration-300 cursor-pointer"
                       >
                         Pay Online ({formatCountdown(expiryMs)})
                       </button>
@@ -177,14 +182,14 @@ const MyAppointments = () => {
                           disabled
                           className="sm:min-w-48 py-2 border border-amber-500 rounded text-amber-600"
                         >
-                          Pay at visit
+                          Pay at clinic
                         </button>
                       )}
 
                     {!item.cancelled && !item.isCompleted && !isExpired && (
                       <button
                         onClick={() => cancelAppointment(item._id)}
-                        className="text-sm text-stone-500 text-center sm:min-w-40 py-2 border rounded hover:bg-red-600 hover:text-white transition-all duration-300"
+                        className="text-sm text-stone-500 text-center sm:min-w-40 py-2 border rounded hover:bg-red-600 hover:text-white transition-all duration-300 cursor-pointer"
                       >
                         Cancel Appointment
                       </button>

@@ -98,7 +98,7 @@ const Appointment = () => {
 
   const bookAppointment = async () => {
     if (!token) {
-      toast.error("Please login to book appointment");
+      toast.error("Please login to book an appointment");
       return navigate("/login");
     }
     if (!slotTime || !docSlots[slotIndex]?.[0]) {
@@ -137,7 +137,7 @@ const Appointment = () => {
         <div className="flex flex-col sm:flex-row gap-4">
           <div>
             <img
-              className="bg-primary w-full sm:max-w-72 rounded-lg"
+              className="bg-primary w-full sm:max-w-72 aspect-square object-cover object-top rounded-lg"
               src={docInfo.image}
               alt={docInfo.name}
             />
@@ -145,13 +145,16 @@ const Appointment = () => {
           <div className="flex-1 border border-gray-400 rounded-lg p-8 py-7 bg-white mx-2 sm:mx-0 mt-[-80px] sm:mt-0">
             <p className="flex items-center gap-2 text-2xl font-medium text-gray-900">
               {docInfo.name}
-              <img src={assets.verified_icon} alt="" />
+              <img src={assets.verified_icon} alt="Verified doctor" />
             </p>
-            <div className="flex items-center gap-2 text-sm mt-1 text-gray-600">
+            <div className="flex flex-wrap items-center gap-2 text-sm mt-1 text-gray-600">
               <p>
-                {docInfo.degree} - {docInfo.speciality}
+                {docInfo.degree}, {docInfo.speciality}
               </p>
-              <button className="py-0.5 px-2 border text-xs rounded-full">
+              <button
+                type="button"
+                className="py-0.5 px-2 border text-xs rounded-full"
+              >
                 {docInfo.experience}
               </button>
             </div>
@@ -163,9 +166,17 @@ const Appointment = () => {
                 {docInfo.about}
               </p>
             </div>
+            {docInfo.address && (
+              <p className="text-xs text-gray-500 mt-3">
+                <span className="font-medium text-gray-700">Clinic: </span>
+                {[docInfo.address.line1, docInfo.address.line2]
+                  .filter(Boolean)
+                  .join(", ")}
+              </p>
+            )}
             <p className="text-gray-500 font-medium mt-4">
-              Appointment fee:{" "}
-              <span className="text-gray-600">
+              Consultation fee:{" "}
+              <span className="text-gray-800 font-semibold">
                 {currencySymbol}
                 {Number(docInfo.fees).toLocaleString()}
               </span>
@@ -174,7 +185,7 @@ const Appointment = () => {
         </div>
 
         <div className="sm:ml-72 sm:pl-4 mt-4 font-medium text-gray-700">
-          <p>Booking slots</p>
+          <p>Choose a date and time</p>
 
           <div className="flex gap-3 items-center w-full overflow-x-scroll mt-4">
             {docSlots.length > 0 &&
@@ -217,7 +228,7 @@ const Appointment = () => {
                 checked={paymentMethod === "cash"}
                 onChange={() => setPaymentMethod("cash")}
               />
-              Pay at visit (cash)
+              Pay at clinic (card or cash at reception)
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -227,15 +238,20 @@ const Appointment = () => {
                 checked={paymentMethod === "online"}
                 onChange={() => setPaymentMethod("online")}
               />
-              Pay online now — 15 min window to complete payment
+              Pay online now (15 minute hold to complete payment)
             </label>
           </div>
 
+          <p className="text-xs font-normal text-gray-500 mt-3 max-w-lg">
+            Free cancellation up to 2 hours before your visit. In an emergency,
+            call 999 or NHS 111.
+          </p>
+
           <button
             onClick={bookAppointment}
-            className="bg-primary text-white text-sm font-light px-14 py-3 rounded-full my-6"
+            className="bg-primary text-white text-sm font-light px-14 py-3 rounded-full my-6 cursor-pointer"
           >
-            Book an Appointment
+            Book Appointment
           </button>
         </div>
 
