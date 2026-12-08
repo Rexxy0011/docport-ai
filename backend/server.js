@@ -12,7 +12,13 @@ import integrationRouter from "./routes/integrationRoute.js";
 const app = express();
 const port = process.env.PORT || 4000;
 
-initFirebaseAdmin();
+app.set("trust proxy", 1);
+
+try {
+  initFirebaseAdmin();
+} catch (err) {
+  console.error("Firebase Admin init deferred/failed:", err?.message || err);
+}
 connectCloudinary();
 
 app.use(express.json());

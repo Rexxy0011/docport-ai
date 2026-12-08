@@ -8,12 +8,22 @@ import { getAuth as getFirebaseAuth } from "firebase-admin/auth";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const parseServiceAccountJson = (raw) => {
-  const trimmed = raw.trim().replace(/^["']|["']$/g, "");
+  const trimmed = String(raw || "").trim().replace(/^["']|["']$/g, "");
+  let parsed;
   if (trimmed.startsWith("{")) {
-    return JSON.parse(trimmed);
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      parsed = JSON.parse(trimmed.replace(/\r?\n/g, "\\n"));
+    }
+  } else {
+    const decoded = Buffer.from(trimmed.replace(/\s+/g, ""), "base64").toString("utf8");
+    parsed = JSON.parse(decoded);
   }
-  const decoded = Buffer.from(trimmed, "base64").toString("utf8");
-  return JSON.parse(decoded);
+  if (parsed && typeof parsed.private_key === "string") {
+    parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
+  }
+  return parsed;
 };
 
 const loadCredential = () => {
