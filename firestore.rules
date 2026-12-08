@@ -1,0 +1,192 @@
+rules_version = '2';
+
+// ===============================================================
+// DocPort AI — Cloud Firestore Security Rules
+// ===============================================================
+//
+// Security Architecture:
+// - Backend-only writes: ALL document mutations (users, doctors,
+//   appointments, slot locks, Paystack payment status updates, and
+//   ElevenLabs call recordings/transcripts/summaries) are executed
+//   exclusively by the Express backend via the Firebase Admin SDK,
+//   which bypasses client Security Rules.
+// - Client writes (`create`, `update`, `delete`) are unconditionally
+//   denied across EVERY collection and subcollection.
+// - Role-Based Access Control (RBAC) relies strictly on trusted
+//   Firebase Auth custom claims (`request.auth.token.role` in
+//   {'patient', 'doctor', 'admin'}) — never on client-controlled
+//   document fields.
+// - If client-side writes are ever introduced in the future, strict
+//   domain validator functions MUST be enforced on BOTH `create` and
+//   `update` rules (type checks, field allowlists, size limits,
+//   immutable ownership/timestamp guards, and state transitions).
+//
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Contains PII — strictly restricted to document owner (`get`) and admins (`get`, `list`).
+// Fields (managed by backend Admin SDK):
+//   - name: string (required) - patient full name
+//   - email: string (required, PII) - user email address
+//   - image: string (optional) - profile photo URL
+//   - address: map (optional, PII) - { line1: string, line2: string }
+//   - gender: string (optional) - gender selection
+//   - dob: string (optional, PII) - date of birth
+//   - phone: string (optional, PII) - phone number
+//   - role: string (required) - 'patient' | 'doctor' | 'admin' (mirror only; auth uses custom claim)
+//   - createdAt / updatedAt: timestamp (optional)
+//
+// Collection: doctors
+// Document ID: {doctorId} (Firebase Auth UID of the doctor)
+// Intentionally publicly readable (`allow read: if true`) per explicit
+// product requirement so prospective and signed-in patients can browse
+// doctors and view available slots.
+// IMPORTANT: Never store passwords, auth secrets, private contact info,
+// or sensitive PII on documents in this collection.
+// Fields (managed by backend Admin SDK):
+//   - name: string (required) - doctor display name
+//   - email: string (optional) - public clinic contact email only (no private credentials)
+//   - image: string (required) - profile image URL
+//   - speciality: string (required) - medical speciality
+//   - degree: string (required) - qualification/degree
+//   - experience: string (required) - years of experience label
+//   - about: string (required) - professional bio
+//   - available: bool (required) - current booking availability flag
+//   - fees: number (required) - consultation fee
+//   - address: map (required) - clinic address { line1: string, line2: string }
+//   - date: number (required) - creation epoch timestamp (ms)
+//   - slots_booked: map (required) - map of slotDate -> list of booked slotTime strings
+//
+// Collection: appointments
+// Document ID: {appointmentId} (auto-generated ID)
+// Contains patient PII snapshots and ElevenLabs call artifacts —
+// strictly scoped to admins, the booking patient, and the assigned doctor.
+// Supports real-time `onSnapshot` queries filtered by `userId` or `docId`.
+// Fields (managed by backend Admin SDK):
+//   - userId: string (required, immutable) - Firebase Auth UID of booking patient
+//   - docId: string (required, immutable) - Firebase Auth UID of assigned doctor
+//   - slotDate: string (required) - booked date key
+//   - slotTime: string (required) - booked time slot label
+//   - userData: map (required) - patient profile snapshot at booking time
+//   - docData: map (required) - doctor profile snapshot at booking time
+//   - amount: number (required) - appointment fee amount
+//   - date: number (required) - booking epoch timestamp (ms), used for ordering
+//   - cancelled: bool (required) - cancellation status
+//   - payment: bool (required) - Paystack payment confirmation status
+//   - isCompleted: bool (required) - completion status
+//   - paymentMethod: string (required) - 'online' | 'cash'
+//   - paymentExpiresAt: timestamp (optional) - online payment hold expiry
+//   - callRecordingUrl / transcript / summary / aiInsights: (optional) - ElevenLabs call artifacts
+//
+// Collection: slotLocks
+// Document ID: {lockId} (e.g., "{docId}_{slotDate}_{slotTime}")
+// Internal atomic concurrency locks managed exclusively by backend
+// Firestore transactions. Completely inaccessible to clients.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is signed in via Firebase Authentication
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the caller holds a specific trusted Firebase Auth custom claim role
+    function hasRole(role) {
+      return isAuthenticated()
+        && 'role' in request.auth.token
+        && request.auth.token.role == role;
+    }
+
+    // Check if the caller has the admin role custom claim
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    // Check if the caller has the doctor role custom claim
+    function isDoctor() {
+      return hasRole('doctor');
+    }
+
+    // Check if the caller is the owner of a user-scoped document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the caller is the patient who booked the appointment
+    // Uses direct equality on resource.data.userId so Firestore can statically
+    // validate client `where('userId', '==', uid)` onSnapshot queries.
+    function isAppointmentPatient() {
+      return isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Check if the caller is a verified doctor assigned to the appointment
+    // Uses direct equality on resource.data.docId so Firestore can statically
+    // validate client `where('docId', '==', uid)` onSnapshot queries.
+    function isAppointmentDoctor() {
+      return isDoctor() && resource.data.docId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Users collection (contains PII)
+    // - Owners may `get` only their own profile document.
+    // - Admins may `get` and `list` user documents.
+    // - Non-admins cannot `list` or enumerate users.
+    // - All client writes are denied (Admin SDK only).
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Doctors collection (public catalog & slot availability)
+    // - Publicly readable by explicit requirement so patients can browse
+    //   doctors and available appointment slots before signing in.
+    // - Must never store passwords, tokens, or private PII.
+    // - All client writes are denied (Admin SDK only).
+    match /doctors/{doctorId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    // Appointments collection (patient bookings, payments, ElevenLabs artifacts)
+    // - Readable (`get` and `list` for real-time `onSnapshot` listeners) ONLY by:
+    //   1. Admins (`role == 'admin'`), OR
+    //   2. The patient who booked it (`resource.data.userId == request.auth.uid`), OR
+    //   3. The assigned doctor (`role == 'doctor'` and `resource.data.docId == request.auth.uid`).
+    // - All client writes are denied (Admin SDK only).
+    match /appointments/{appointmentId} {
+      allow read: if isAdmin()
+        || isAppointmentPatient()
+        || isAppointmentDoctor();
+      allow create, update, delete: if false;
+    }
+
+    // Slot locks collection (internal backend transaction locks)
+    // - Completely inaccessible to all clients (Admin SDK only).
+    match /slotLocks/{lockId} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Default Catch-All Deny
+    // ===============================================================
+    // Explicitly denies all reads and writes to any other collection
+    // or nested subcollection not explicitly matched above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
