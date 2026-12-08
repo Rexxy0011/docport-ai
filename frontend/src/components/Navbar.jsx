@@ -5,7 +5,7 @@ import { AppContext } from "../context/AppContext";
 
 const Navbar = () => {
   const navigate = useNavigate();
-  const { token, setToken, userData } = useContext(AppContext);
+  const { token, logout: contextLogout, userData } = useContext(AppContext);
 
   const [showMenu, setShowMenu] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -26,21 +26,20 @@ const Navbar = () => {
     };
   }, []);
 
-  const logout = () => {
+  const logout = async () => {
+    await contextLogout();
     navigate("/");
-    setToken(null);
   };
 
   return (
     <div className="flex items-center justify-between text-sm py-4 mb-5 border-b border-b-gray-400">
       <img
         onClick={() => navigate("/")}
-        className="w-44 cursor-pointer"
+        className="w-28 sm:w-32 cursor-pointer"
         src={assets.logo}
-        alt=""
+        alt="DocPort"
       />
 
-      {/* Desktop Nav */}
       <ul className="hidden md:flex items-start gap-5 font-medium">
         <NavLink to="/">
           <li className="py-1">HOME</li>
@@ -55,13 +54,13 @@ const Navbar = () => {
           <li className="py-1">CONTACT</li>
         </NavLink>
 
-        {/* ⭐ ADMIN BUTTON FOR DESKTOP */}
         <a
           href="https://docport-admin.vercel.app/"
           target="_blank"
+          rel="noreferrer"
           className="px-4 py-1 border border-gray-400 rounded-full text-gray-700 hover:bg-gray-100 transition"
         >
-          Admin
+          Clinician Portal
         </a>
       </ul>
 
@@ -103,7 +102,7 @@ const Navbar = () => {
                   }}
                   className="hover:text-black cursor-pointer"
                 >
-                  My Appointment
+                  My Appointments
                 </p>
                 <p
                   onClick={(e) => {
@@ -121,13 +120,12 @@ const Navbar = () => {
         ) : (
           <button
             onClick={() => navigate("/login")}
-            className="bg-primary text-gray-800 px-8 py-3 rounded-full font-light hidden md:block"
+            className="bg-primary text-gray-800 px-8 py-3 rounded-full font-light hidden md:block cursor-pointer"
           >
             Create account
           </button>
         )}
 
-        {/* Hamburger menu icon */}
         <img
           onClick={() => setShowMenu(true)}
           className="w-6 md:hidden"
@@ -135,14 +133,13 @@ const Navbar = () => {
           alt=""
         />
 
-        {/* Mobile Menu */}
         <div
           className={`${
             showMenu ? "fixed w-full" : "h-0 w-0"
           } md:hidden right-0 top-0 bottom-0 z-20 overflow-hidden bg-white transition-all`}
         >
           <div className="flex items-center justify-between px-5 py-6">
-            <img className="w-36" src={assets.logo} alt="" />
+            <img className="w-28" src={assets.logo} alt="DocPort" />
             <img
               onClick={() => setShowMenu(false)}
               src={assets.cross_icon}
@@ -167,16 +164,15 @@ const Navbar = () => {
               <p className="px-4 py-2 rounded inline-block">CONTACT</p>
             </NavLink>
 
-            {/* ⭐ ADMIN LINK - MOBILE */}
             <a
               href="https://docport-admin.vercel.app/"
               target="_blank"
+              rel="noreferrer"
               className="px-6 py-2 mt-3 border border-gray-400 rounded-full text-gray-700 hover:bg-gray-100 transition"
             >
-              Admin
+              Clinician Portal
             </a>
 
-            {/* ⭐ CREATE ACCOUNT BUTTON - MOBILE */}
             {!token && (
               <button
                 onClick={() => {
