@@ -20,21 +20,6 @@ import razorpay_logo from "./razorpay_logo.png";
 import nurse2 from "./nurse2.jpeg";
 import nurse from "./nurse.jpeg";
 import doci from "./doci.jpeg";
-import doc1 from "./doc1.png";
-import doc2 from "./doc2.png";
-import doc3 from "./doc3.png";
-import doc4 from "./doc4.png";
-import doc5 from "./doc5.png";
-import doc6 from "./doc6.png";
-import doc7 from "./doc7.png";
-import doc8 from "./doc8.png";
-import doc9 from "./doc9.png";
-import doc10 from "./doc10.png";
-import doc11 from "./doc11.png";
-import doc12 from "./doc12.png";
-import doc13 from "./doc13.png";
-import doc14 from "./doc14.png";
-import doc15 from "./doc15.png";
 import Dermatologist from "./Dermatologist.svg";
 import Gastroenterologist from "./Gastroenterologist.svg";
 import General_physician from "./General_physician.svg";
@@ -42,6 +27,7 @@ import Gynecologist from "./Gynecologist.svg";
 import Neurologist from "./Neurologist.svg";
 import Pediatricians from "./Pediatricians.svg";
 import banner1 from "./banner1.jpeg";
+import heroDoctor from "./hero_doctor.png";
 
 export const assets = {
   appointment_img,
@@ -67,15 +53,16 @@ export const assets = {
   nurse2,
   nurse4,
   banner1,
+  heroDoctor,
 };
 
 export const specialityData = [
   {
-    speciality: "General physician",
+    speciality: "General Practitioner",
     image: General_physician,
   },
   {
-    speciality: "Gynecologist",
+    speciality: "Gynaecologist",
     image: Gynecologist,
   },
   {
@@ -83,7 +70,7 @@ export const specialityData = [
     image: Dermatologist,
   },
   {
-    speciality: "Pediatricians",
+    speciality: "Paediatrician",
     image: Pediatricians,
   },
   {
@@ -99,227 +86,182 @@ export const specialityData = [
 export const doctors = [
   {
     _id: "doc1",
-    name: "Dr. Richard James",
-    image: doc1,
-    speciality: "General physician",
-    degree: "MBBS",
-    experience: "4 Years",
+    name: "Dr. Daniel Bennett",
+    image: "/doctors/dr-daniel-bennett.jpg",
+    speciality: "General Practitioner",
+    degree: "MBBS, MRCGP",
+    experience: "9 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 50000,
+      "Experienced family doctor based on Harley Street with a focus on preventative health checks, ongoing care for chronic conditions, and same-day consultations.",
+    fees: 110,
     address: {
-      line1: "17th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "48 Harley Street, Marylebone",
+      line2: "London W1G 9PU",
     },
   },
   {
     _id: "doc2",
-    name: "Dr. Emily Larson",
-    image: doc2,
-    speciality: "Gynecologist",
-    degree: "MBBS",
-    experience: "3 Years",
+    name: "Dr. Hannah Whitfield",
+    image: "/doctors/dr-hannah-whitfield.jpg",
+    speciality: "General Practitioner",
+    degree: "MBChB, MRCGP",
+    experience: "7 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 65000,
+      "London-based private GP specialising in family medicine, women's primary care, travel vaccinations, and holistic long-term health plans with direct referrals to leading London hospitals.",
+    fees: 95,
     address: {
-      line1: "27th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "14 Devonshire Street, Marylebone",
+      line2: "London W1G 7AE",
     },
   },
   {
     _id: "doc3",
-    name: "Dr. russel Patel",
-    image: doc3,
-    speciality: "Dermatologist",
-    degree: "MBBS",
-    experience: "1 Years",
+    name: "Dr. Claire Aldridge",
+    image: "/doctors/dr-claire-aldridge.jpg",
+    speciality: "Gynaecologist",
+    degree: "MBBS, MRCOG",
+    experience: "11 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 45000,
+      "Consultant Gynaecologist in Central London focusing on fibroid management, endometriosis, fertility assessments, menopause care, and minimally invasive procedures.",
+    fees: 220,
     address: {
-      line1: "37th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "108 Harley Street, Marylebone",
+      line2: "London W1G 7ET",
     },
   },
   {
     _id: "doc4",
-    name: "Dr. Christopher Lee",
-    image: doc4,
-    speciality: "Pediatricians",
-    degree: "MBBS",
-    experience: "2 Years",
+    name: "Dr. Oliver Thornton",
+    image: "/doctors/dr-oliver-thornton.jpg",
+    speciality: "Gynaecologist",
+    degree: "BMBS, FRCOG",
+    experience: "14 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 70000,
+      "Senior Consultant Obstetrician and Gynaecologist practising in Fitzrovia with expertise in high-risk antenatal care, pelvic health, and diagnostic hysteroscopy.",
+    fees: 240,
     address: {
-      line1: "47th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "212 Great Portland Street, Fitzrovia",
+      line2: "London W1W 5QN",
     },
   },
   {
     _id: "doc5",
-    name: "Dr. Jennifer Garcia",
-    image: doc5,
-    speciality: "Neurologist",
-    degree: "MBBS",
-    experience: "4 Years",
+    name: "Dr. Simone Baptiste",
+    image: "/doctors/dr-simone-baptiste.jpg",
+    speciality: "Dermatologist",
+    degree: "MBBS, MRCP (Derm)",
+    experience: "8 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 50000,
+      "Consultant Dermatologist in Chelsea specialising in medical dermatology for all skin tones, eczema, acne, hyperpigmentation, and comprehensive mole mapping.",
+    fees: 210,
     address: {
-      line1: "57th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "76 Sloane Street, Chelsea",
+      line2: "London SW1X 9SF",
     },
   },
   {
     _id: "doc6",
-    name: "Dr. Andrew Williams",
-    image: doc6,
-    speciality: "Neurologist",
-    degree: "MBBS",
-    experience: "4 Years",
+    name: "Dr. Callum Fraser",
+    image: "/doctors/dr-callum-fraser.jpg",
+    speciality: "Dermatologist",
+    degree: "MBChB, MRCP (Derm)",
+    experience: "10 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 40000,
+      "Consultant Dermatologist in the City of London with specialist training in skin cancer screening, psoriasis biologics, rosacea, and minor dermatological surgery.",
+    fees: 225,
     address: {
-      line1: "57th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "31 Old Broad Street, City of London",
+      line2: "London EC2N 1HT",
     },
   },
   {
     _id: "doc7",
-    name: "Dr. Christopher Davis",
-    image: doc7,
-    speciality: "General physician",
-    degree: "MBBS",
-    experience: "4 Years",
+    name: "Dr. James Holloway",
+    image: "/doctors/dr-james-holloway.jpg",
+    speciality: "Paediatrician",
+    degree: "MBBS, MRCPCH",
+    experience: "12 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 50000,
+      "Consultant Paediatrician on Portland Place providing newborn checks, childhood allergy and asthma care, developmental reviews, and childhood immunisations.",
+    fees: 195,
     address: {
-      line1: "17th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "84 Portland Place, Marylebone",
+      line2: "London W1B 1NY",
     },
   },
   {
     _id: "doc8",
-    name: "Dr. Timothy White",
-    image: doc8,
-    speciality: "Gynecologist",
-    degree: "MBBS",
-    experience: "3 Years",
+    name: "Dr. Charlotte Pemberton",
+    image: "/doctors/dr-charlotte-pemberton.jpg",
+    speciality: "Paediatrician",
+    degree: "BM BCh, MRCPCH",
+    experience: "8 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 65000,
+      "Kensington-based Consultant Paediatrician dedicated to acute childhood illnesses, adolescent health, paediatric gastroenterology, and reassuring family-centred care.",
+    fees: 185,
     address: {
-      line1: "27th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "19 Kensington High Street, Kensington",
+      line2: "London W8 5NP",
     },
   },
   {
     _id: "doc9",
-    name: "Dr. Ava Mitchell",
-    image: doc9,
-    speciality: "Dermatologist",
-    degree: "MBBS",
-    experience: "1 Years",
+    name: "Dr. Alistair MacLeod",
+    image: "/doctors/dr-alistair-macleod.jpg",
+    speciality: "Neurologist",
+    degree: "MBChB, FRCP (Neuro)",
+    experience: "15 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 84000,
+      "Senior Consultant Neurologist near Queen Square specialising in complex migraines, epilepsy, peripheral neuropathy, and memory disorder diagnostics.",
+    fees: 260,
     address: {
-      line1: "37th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "23 Queen Square, Bloomsbury",
+      line2: "London WC1N 3BG",
     },
   },
   {
     _id: "doc10",
-    name: "Dr. Jeffrey King",
-    image: doc10,
-    speciality: "Pediatricians",
-    degree: "MBBS",
-    experience: "2 Years",
+    name: "Dr. Naomi Mensah",
+    image: "/doctors/dr-naomi-mensah.jpg",
+    speciality: "Neurologist",
+    degree: "MBBS, MRCP (Neuro)",
+    experience: "10 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 40000,
+      "Harley Street Consultant Neurologist with subspecialty expertise in headache disorders, multiple sclerosis, movement disorders, and neuro-rehabilitation.",
+    fees: 250,
     address: {
-      line1: "47th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "92 Harley Street, Marylebone",
+      line2: "London W1G 7HU",
     },
   },
   {
     _id: "doc11",
-    name: "Dr. Zoe Kelly",
-    image: doc11,
-    speciality: "Neurologist",
-    degree: "MBBS",
-    experience: "4 Years",
+    name: "Dr. Kwame Boateng",
+    image: "/doctors/dr-kwame-boateng.jpg",
+    speciality: "Gastroenterologist",
+    degree: "MBBS, MRCP (Gastro)",
+    experience: "11 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 55000,
+      "Consultant Gastroenterologist in Canary Wharf focusing on IBS, inflammatory bowel disease, reflux, liver health, and diagnostic endoscopy.",
+    fees: 235,
     address: {
-      line1: "57th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "15 Westferry Circus, Canary Wharf",
+      line2: "London E14 4HD",
     },
   },
   {
     _id: "doc12",
-    name: "Dr. Patrick Harris",
-    image: doc12,
-    speciality: "Neurologist",
-    degree: "MBBS",
-    experience: "4 Years",
+    name: "Dr. Eleanor Vance",
+    image: "/doctors/dr-eleanor-vance.jpg",
+    speciality: "Gastroenterologist",
+    degree: "MBBS, FRCP (Gastro)",
+    experience: "13 Years",
     about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 5000,
+      "Marylebone Consultant Gastroenterologist specialising in coeliac disease, functional gut disorders, hepatology, and bowel cancer screening.",
+    fees: 245,
     address: {
-      line1: "57th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
-    },
-  },
-  {
-    _id: "doc13",
-    name: "Dr. Chloe Evans",
-    image: doc13,
-    speciality: "General physician",
-    degree: "MBBS",
-    experience: "4 Years",
-    about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 40000,
-    address: {
-      line1: "17th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
-    },
-  },
-  {
-    _id: "doc14",
-    name: "Dr. Ryan Martinez",
-    image: doc14,
-    speciality: "Gynecologist",
-    degree: "MBBS",
-    experience: "3 Years",
-    about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 65000,
-    address: {
-      line1: "wuse zone 2, Abuja",
-      line2: "ogogoro strt, London",
-    },
-  },
-  {
-    _id: "doc15",
-    name: "Dr. Amelia Hill",
-    image: doc15,
-    speciality: "Dermatologist",
-    degree: "MBBS",
-    experience: "1 Years",
-    about:
-      "Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies. Dr. Davis has a strong commitment to delivering comprehensive medical care, focusing on preventive medicine, early diagnosis, and effective treatment strategies.",
-    fees: 35000,
-    address: {
-      line1: "37th Cross, Richmond",
-      line2: "Circle, Ring Road, London",
+      line1: "65 Welbeck Street, Marylebone",
+      line2: "London W1G 9XA",
     },
   },
 ];
