@@ -10,7 +10,7 @@ Ensure the following environment variables are configured before creating the ag
 
 ### Backend (`backend/.env`)
 - `INTEGRATION_API_KEY` — long random secret shared between DocPort backend and n8n (`x-api-key` header)
-- `PAYSTACK_SECRET_KEY` — for optional online payment links during voice bookings
+- `SQUARE_ACCESS_TOKEN`, `SQUARE_LOCATION_ID`, `SQUARE_ENVIRONMENT` (`sandbox` or `production`) — for UK GBP online payment links during voice bookings
 - `PAYMENT_CALLBACK_URL` — e.g. `https://your-frontend.vercel.app/payment-success`
 
 ### Frontend (`frontend/.env`)

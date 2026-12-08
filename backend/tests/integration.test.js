@@ -4,7 +4,9 @@ import request from "supertest";
 import { MockTimestamp } from "./mockFirebase.js";
 
 process.env.INTEGRATION_API_KEY = "test-integration-secret-key-123";
-process.env.PAYSTACK_SECRET_KEY = "sk_test_xyz";
+process.env.SQUARE_ACCESS_TOKEN = "sq0atp-test-token";
+process.env.SQUARE_LOCATION_ID = "LOC_TEST_UK";
+process.env.SQUARE_ENVIRONMENT = "sandbox";
 
 const { default: integrationRouter } = await import(
   "../routes/integrationRoute.js"
@@ -201,13 +203,19 @@ describe("POST /api/integrations/voice-book & voice-cancel", () => {
     expect(docSnap.data().slots_booked["2030-5-9"]).not.toContain("11:00");
   });
 
-  it("returns Paystack checkout paymentUrl when paymentMethod is online", async () => {
+  it("returns Square GBP checkout paymentUrl when paymentMethod is online", async () => {
     const axios = (await import("axios")).default;
     const spy = vi.spyOn(axios, "post").mockResolvedValue({
-      data: { data: { authorization_url: "https://checkout.paystack.com/voice1" } },
+      data: {
+        payment_link: {
+          id: "plink_voice_1",
+          url: "https://square.link/u/voice1",
+          order_id: "sq_voice_order_1",
+        },
+      },
     });
 
-    const doctor = await seedDoctor({ fees: 7500 });
+    const doctor = await seedDoctor({ fees: 220 });
 
     const res = await request(app)
       .post("/api/integrations/voice-book")
@@ -224,8 +232,11 @@ describe("POST /api/integrations/voice-book & voice-cancel", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.paymentUrl).toBe("https://checkout.paystack.com/voice1");
-    expect(spy.mock.calls[0]?.[1]?.amount).toBe(750000);
+    expect(res.body.paymentUrl).toBe("https://square.link/u/voice1");
+    expect(spy.mock.calls[0]?.[1]?.quick_pay?.price_money).toEqual({
+      amount: 22000,
+      currency: "GBP",
+    });
     spy.mockRestore();
   });
 });

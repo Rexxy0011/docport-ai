@@ -5,7 +5,9 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { MockTimestamp } from "./mockFirebase.js";
 
-process.env.PAYSTACK_SECRET_KEY = "sk_test_xyz";
+process.env.SQUARE_ACCESS_TOKEN = "sq0atp-test-token";
+process.env.SQUARE_LOCATION_ID = "LOC_TEST_UK";
+process.env.SQUARE_ENVIRONMENT = "sandbox";
 
 vi.mock("cloudinary", () => ({
   v2: {
@@ -164,19 +166,25 @@ describe("bookAppointment — Firestore transaction + slotLocks race safety", ()
   });
 });
 
-describe("initiatePayment & verifyPayment — Paystack trust boundary", () => {
+describe("initiatePayment & verifyPayment — Square UK trust boundary", () => {
   let app;
   beforeEach(() => {
     app = buildApp();
   });
 
-  it("ignores client-supplied amount and uses the appointment's stored amount", async () => {
+  it("ignores client-supplied amount and sends server-stored GBP pence to Square", async () => {
     const axios = (await import("axios")).default;
     const spy = vi.spyOn(axios, "post").mockResolvedValue({
-      data: { data: { authorization_url: "https://paystack/redir" } },
+      data: {
+        payment_link: {
+          id: "plink_123",
+          url: "https://square.link/u/test123",
+          order_id: "sq_order_123",
+        },
+      },
     });
 
-    const doctor = await seedDoctor({ fees: 500 });
+    const doctor = await seedDoctor({ fees: 110 });
     const user = await seedUser();
     const apptRef = db.collection(COLLECTIONS.APPOINTMENTS).doc();
     await apptRef.set({
@@ -185,8 +193,8 @@ describe("initiatePayment & verifyPayment — Paystack trust boundary", () => {
       slotDate: "2030-1-1",
       slotTime: "10:00",
       userData: { email: user.email },
-      docData: { fees: 500 },
-      amount: 500,
+      docData: { name: doctor.name, fees: 110 },
+      amount: 110,
       date: Date.now(),
       cancelled: false,
       payment: false,
@@ -202,23 +210,36 @@ describe("initiatePayment & verifyPayment — Paystack trust boundary", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(spy.mock.calls[0]?.[1]?.amount).toBe(50000);
+    expect(res.body.authorization_url).toBe("https://square.link/u/test123");
+    expect(spy.mock.calls[0]?.[1]?.quick_pay?.price_money).toEqual({
+      amount: 11000,
+      currency: "GBP",
+    });
+
+    const stored = await apptRef.get();
+    expect(stored.data().squareOrderId).toBe("sq_order_123");
     spy.mockRestore();
   });
 
-  it("verifies Paystack payment, marks paid, and clears paymentExpiresAt", async () => {
+  it("verifies Square GBP order tenders, marks paid, and clears paymentExpiresAt", async () => {
     const axios = (await import("axios")).default;
     const spy = vi.spyOn(axios, "get").mockResolvedValue({
       data: {
-        data: {
-          status: "success",
-          amount: 50000,
-          metadata: { appointmentId: "appt_pay_1" },
+        order: {
+          id: "sq_order_pay_1",
+          state: "COMPLETED",
+          tenders: [
+            {
+              id: "tender_1",
+              payment_id: "pay_1",
+              amount_money: { amount: 11000, currency: "GBP" },
+            },
+          ],
         },
       },
     });
 
-    const doctor = await seedDoctor({ fees: 500 });
+    const doctor = await seedDoctor({ fees: 110 });
     const user = await seedUser();
     await db
       .collection(COLLECTIONS.APPOINTMENTS)
@@ -229,8 +250,9 @@ describe("initiatePayment & verifyPayment — Paystack trust boundary", () => {
         slotDate: "2030-1-1",
         slotTime: "10:00",
         userData: { email: user.email },
-        docData: { fees: 500 },
-        amount: 500,
+        docData: { fees: 110 },
+        amount: 110,
+        squareOrderId: "sq_order_pay_1",
         date: Date.now(),
         cancelled: false,
         payment: false,
@@ -242,7 +264,7 @@ describe("initiatePayment & verifyPayment — Paystack trust boundary", () => {
     const res = await request(app)
       .post("/api/user/verify-payment")
       .set("Authorization", `Bearer ${patientToken(user._id, user.email)}`)
-      .send({ reference: "ref_123" });
+      .send({ appointmentId: "appt_pay_1" });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -252,6 +274,7 @@ describe("initiatePayment & verifyPayment — Paystack trust boundary", () => {
       .doc("appt_pay_1")
       .get();
     expect(updated.data().payment).toBe(true);
+    expect(updated.data().paymentProvider).toBe("square");
     expect(updated.data().paymentExpiresAt).toBeUndefined();
     spy.mockRestore();
   });
