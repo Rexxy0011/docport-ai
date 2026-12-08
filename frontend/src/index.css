@@ -1,0 +1,34 @@
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap");
+@import "tailwindcss";
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+* {
+  font-family: "Outfit", sans-serif;
+}
+
+@theme {
+  /* Brand Colors */
+  --color-primary: #a2ccda;
+
+  /* Custom Grid Template */
+  --grid-template-columns-auto: repeat(auto-fill, minmax(200px, 1fr));
+}
+
+.active hr {
+  @apply block;
+}
+
+::-webkit-scrollbar {
+  @apply hidden;
+}
+@media (max-width: 740px) {
+  .active p {
+    @apply text-white bg-primary;
+  }
+}
