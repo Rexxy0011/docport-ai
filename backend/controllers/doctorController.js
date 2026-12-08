@@ -1,214 +1,220 @@
-import doctorModel from "../models/doctorModel.js";
-import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
-import AppointmentModel from "../models/appointmentModel.js";
+import { getDb, Timestamp } from "../config/firebaseAdmin.js";
 import sweepExpiredOnlineBookings from "../utils/sweepExpiredBookings.js";
+import {
+  COLLECTIONS,
+  createHttpError,
+  releaseSlotAndCancelAppointment,
+  serializeDoc,
+  toDoctorProfile,
+  toPublicDoctor,
+} from "../utils/firestoreHelpers.js";
 
-const TOKEN_TTL = "7d";
 const GENERIC_ERROR = "Something went wrong";
 
 const changeAvailability = async (req, res) => {
   try {
-    const { docId } = req.body;
+    const { docId } = req.body || {};
+    if (!docId) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Missing docId" });
+    }
 
-    const docData = await doctorModel.findById(docId);
-    if (!docData) {
+    const db = getDb();
+    const docRef = db.collection(COLLECTIONS.DOCTORS).doc(docId);
+    const docSnap = await docRef.get();
+
+    if (!docSnap.exists) {
       return res
         .status(404)
         .json({ success: false, message: "Doctor not found" });
     }
-    await doctorModel.findByIdAndUpdate(docId, {
-      available: !docData.available,
+
+    await docRef.update({
+      available: !docSnap.data().available,
+      updatedAt: Timestamp.now(),
     });
 
-    res.json({ success: true, message: "Availability Changed" });
+    return res.json({ success: true, message: "Availability Changed" });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const doctorList = async (req, res) => {
   try {
     await sweepExpiredOnlineBookings();
-    const doctors = await doctorModel.find({}).select(["-password", "-email"]);
+    const db = getDb();
+    const snap = await db.collection(COLLECTIONS.DOCTORS).get();
+    const doctors = snap.docs.map(toPublicDoctor);
 
-    res.json({ success: true, doctors });
+    return res.json({ success: true, doctors });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
-  }
-};
-
-const loginDoctor = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Missing credentials" });
-    }
-
-    const normalizedEmail = email.trim().toLowerCase();
-    const doctor = await doctorModel.findOne({ email: normalizedEmail });
-    if (!doctor) {
-      return res
-        .status(401)
-        .json({ success: false, message: "Invalid credentials" });
-    }
-
-    const isMatch = await bcrypt.compare(password, doctor.password);
-    if (!isMatch) {
-      return res
-        .status(401)
-        .json({ success: false, message: "Invalid credentials" });
-    }
-
-    const token = jwt.sign(
-      { id: doctor._id, role: "doctor" },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: TOKEN_TTL,
-      }
-    );
-
-    res.json({ success: true, token });
-  } catch (error) {
-    console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const appointmentsDoctor = async (req, res) => {
   try {
-    const { docId } = req.body;
+    const docId = req.docId || req.auth?.uid || req.body?.docId;
+    const db = getDb();
 
-    const appointments = await AppointmentModel.find({ docId });
+    const snap = await db
+      .collection(COLLECTIONS.APPOINTMENTS)
+      .where("docId", "==", docId)
+      .orderBy("date", "desc")
+      .get();
 
-    res.json({ success: true, appointments });
+    const appointments = snap.docs.map(serializeDoc);
+    return res.json({ success: true, appointments });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const appointmentComplete = async (req, res) => {
   try {
-    const { docId, appointmentId } = req.body;
+    const docId = req.docId || req.auth?.uid || req.body?.docId;
+    const { appointmentId } = req.body || {};
+    if (!appointmentId) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Missing appointmentId" });
+    }
 
-    const appointmentData = await AppointmentModel.findById(appointmentId);
-    if (!appointmentData || String(appointmentData.docId) !== String(docId)) {
+    const db = getDb();
+    const apptRef = db.collection(COLLECTIONS.APPOINTMENTS).doc(appointmentId);
+    const apptSnap = await apptRef.get();
+
+    if (!apptSnap.exists || String(apptSnap.data().docId) !== String(docId)) {
       return res
         .status(403)
         .json({ success: false, message: "Mark failed" });
     }
 
-    await AppointmentModel.findByIdAndUpdate(appointmentId, {
+    await apptRef.update({
       isCompleted: true,
+      updatedAt: Timestamp.now(),
     });
+
     return res.json({ success: true, message: "Appointment completed" });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const appointmentCancel = async (req, res) => {
   try {
-    const { docId, appointmentId } = req.body;
+    const docId = req.docId || req.auth?.uid || req.body?.docId;
+    const { appointmentId } = req.body || {};
+    const db = getDb();
 
-    const appointmentData = await AppointmentModel.findById(appointmentId);
-    if (!appointmentData || String(appointmentData.docId) !== String(docId)) {
-      return res
-        .status(403)
-        .json({ success: false, message: "Cancellation Failed" });
-    }
-
-    await AppointmentModel.findByIdAndUpdate(appointmentId, {
-      cancelled: true,
-    });
-
-    const { slotDate, slotTime } = appointmentData;
-    await doctorModel.findByIdAndUpdate(docId, {
-      $pull: { [`slots_booked.${slotDate}`]: slotTime },
+    await releaseSlotAndCancelAppointment(db, appointmentId, (apptData) => {
+      if (String(apptData.docId) !== String(docId)) {
+        throw createHttpError(403, "Cancellation Failed");
+      }
     });
 
     return res.json({ success: true, message: "Appointment cancelled" });
   } catch (error) {
+    if (error?.status) {
+      return res
+        .status(error.status)
+        .json({ success: false, message: error.message });
+    }
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const doctorDashboard = async (req, res) => {
   try {
-    const { docId } = req.body;
+    const docId = req.docId || req.auth?.uid || req.body?.docId;
+    const db = getDb();
 
-    const appointments = await AppointmentModel.find({ docId });
+    const snap = await db
+      .collection(COLLECTIONS.APPOINTMENTS)
+      .where("docId", "==", docId)
+      .orderBy("date", "desc")
+      .get();
+
+    const appointments = snap.docs.map(serializeDoc);
+
     let earnings = 0;
+    const patients = new Set();
 
     appointments.forEach((item) => {
       if (!item.cancelled && (item.isCompleted || item.payment)) {
-        earnings += item.amount;
+        earnings += Number(item.amount) || 0;
       }
-    });
-
-    const patients = [];
-    appointments.forEach((item) => {
-      if (!patients.includes(item.userId)) {
-        patients.push(item.userId);
+      if (item.userId) {
+        patients.add(item.userId);
       }
     });
 
     const dashData = {
       earnings,
       appointments: appointments.length,
-      patients: patients.length,
-      latestAppointments: [...appointments].reverse().slice(0, 5),
+      patients: patients.size,
+      latestAppointments: appointments.slice(0, 5),
     };
 
-    res.json({ success: true, dashData });
+    return res.json({ success: true, dashData });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const doctorProfile = async (req, res) => {
   try {
-    const { docId } = req.body;
+    const docId = req.docId || req.auth?.uid || req.body?.docId;
+    const db = getDb();
 
-    const profileData = await doctorModel.findById(docId).select("-password");
+    const docSnap = await db.collection(COLLECTIONS.DOCTORS).doc(docId).get();
+    if (!docSnap.exists) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Doctor not found" });
+    }
 
-    res.json({ success: true, profileData });
+    return res.json({ success: true, profileData: toDoctorProfile(docSnap) });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const updateDoctorProfile = async (req, res) => {
   try {
-    const { docId, fees, address, available } = req.body;
+    const docId = req.docId || req.auth?.uid || req.body?.docId;
+    const { fees, address, available } = req.body || {};
 
-    await doctorModel.findByIdAndUpdate(docId, {
-      fees,
-      address,
-      available,
-    });
+    const db = getDb();
+    await db
+      .collection(COLLECTIONS.DOCTORS)
+      .doc(docId)
+      .update({
+        fees: Number(fees),
+        address,
+        available: Boolean(available),
+        updatedAt: Timestamp.now(),
+      });
 
-    res.json({ success: true, message: "Profile Updated Successfully" });
+    return res.json({ success: true, message: "Profile Updated Successfully" });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 export {
   changeAvailability,
   doctorList,
-  loginDoctor,
   appointmentsDoctor,
   appointmentComplete,
   appointmentCancel,
