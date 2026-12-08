@@ -11,7 +11,7 @@ const AddDoctor = () => {
   const [experience, setExperience] = useState("1 Year");
   const [fees, setFees] = useState("");
   const [about, setAbout] = useState("");
-  const [speciality, setSpeciality] = useState("General Physician");
+  const [speciality, setSpeciality] = useState("General Practitioner");
 
   const [address1, setAddress1] = useState("");
   const [address2, setAddress2] = useState("");
@@ -70,7 +70,6 @@ const AddDoctor = () => {
       <p className="mb-4 text-xl font-semibold text-gray-800">Add Doctor</p>
 
       <div className="bg-white px-6 py-8 border rounded-xl shadow-sm w-full max-h-[80vh] overflow-y-auto">
-        {/* Upload Image */}
         <div className="flex items-center gap-4 mb-8">
           <label htmlFor="doc-img" className="cursor-pointer">
             <img
@@ -94,9 +93,7 @@ const AddDoctor = () => {
           </p>
         </div>
 
-        {/* Two Columns */}
         <div className="flex flex-col lg:flex-row gap-8 text-gray-700">
-          {/* Left Column */}
           <div className="w-full lg:flex-1 flex flex-col gap-4">
             <div className="flex flex-col gap-1">
               <p className="font-medium">Doctor Name</p>
@@ -105,7 +102,7 @@ const AddDoctor = () => {
                 onChange={(e) => setName(e.target.value)}
                 className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
                 type="text"
-                placeholder="Name"
+                placeholder="Dr. Full Name"
                 required
               />
             </div>
@@ -117,7 +114,7 @@ const AddDoctor = () => {
                 onChange={(e) => setEmail(e.target.value)}
                 className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
                 type="email"
-                placeholder="Email"
+                placeholder="doctor@docport.co.uk"
                 required
               />
             </div>
@@ -129,7 +126,7 @@ const AddDoctor = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
                 type="password"
-                placeholder="Password"
+                placeholder="Minimum 8 characters"
                 required
               />
             </div>
@@ -141,8 +138,11 @@ const AddDoctor = () => {
                 onChange={(e) => setExperience(e.target.value)}
                 className="border rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-400 outline-none"
               >
-                {Array.from({ length: 10 }, (_, i) => (
-                  <option key={i} value={`${i + 1} Years`}>
+                {Array.from({ length: 20 }, (_, i) => (
+                  <option
+                    key={i}
+                    value={`${i + 1} ${i + 1 === 1 ? "Year" : "Years"}`}
+                  >
                     {i + 1} {i + 1 === 1 ? "Year" : "Years"}
                   </option>
                 ))}
@@ -150,19 +150,18 @@ const AddDoctor = () => {
             </div>
 
             <div className="flex flex-col gap-1">
-              <p className="font-medium">Fees</p>
+              <p className="font-medium">Consultation Fee (£)</p>
               <input
                 value={fees}
                 onChange={(e) => setFees(e.target.value)}
                 className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
                 type="number"
-                placeholder="Consultation Fees"
+                placeholder="e.g. 110"
                 required
               />
             </div>
           </div>
 
-          {/* Right Column */}
           <div className="w-full lg:flex-1 flex flex-col gap-4">
             <div className="flex flex-col gap-1">
               <p className="font-medium">Speciality</p>
@@ -171,35 +170,37 @@ const AddDoctor = () => {
                 onChange={(e) => setSpeciality(e.target.value)}
                 className="border rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-400 outline-none"
               >
-                <option value="General Physician">General Physician</option>
-                <option value="Gynecologist">Gynecologist</option>
+                <option value="General Practitioner">
+                  General Practitioner
+                </option>
+                <option value="Gynaecologist">Gynaecologist</option>
                 <option value="Dermatologist">Dermatologist</option>
-                <option value="Pediatrician">Pediatrician</option>
+                <option value="Paediatrician">Paediatrician</option>
                 <option value="Neurologist">Neurologist</option>
                 <option value="Gastroenterologist">Gastroenterologist</option>
               </select>
             </div>
 
             <div className="flex flex-col gap-1">
-              <p className="font-medium">Education</p>
+              <p className="font-medium">Qualifications</p>
               <input
                 value={degree}
                 onChange={(e) => setDegree(e.target.value)}
                 className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
                 type="text"
-                placeholder="Degree / Certification"
+                placeholder="e.g. MBBS, MRCGP"
                 required
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <p className="font-medium">Address</p>
+              <p className="font-medium">Clinic Address</p>
               <input
                 value={address1}
                 onChange={(e) => setAddress1(e.target.value)}
                 className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
                 type="text"
-                placeholder="Address line 1"
+                placeholder="e.g. 48 Harley Street, Marylebone"
                 required
               />
               <input
@@ -207,14 +208,13 @@ const AddDoctor = () => {
                 onChange={(e) => setAddress2(e.target.value)}
                 className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
                 type="text"
-                placeholder="Address line 2"
+                placeholder="e.g. London W1G 9PU"
                 required
               />
             </div>
           </div>
         </div>
 
-        {/* About */}
         <div>
           <p className="mt-6 mb-2 font-medium">About Doctor</p>
           <textarea
@@ -222,15 +222,14 @@ const AddDoctor = () => {
             onChange={(e) => setAbout(e.target.value)}
             className="w-full px-4 pt-3 border rounded-lg focus:ring-2 focus:ring-blue-400 outline-none"
             rows={5}
-            placeholder="Write about the doctor..."
+            placeholder="Clinical background and areas of focus..."
             required
           />
         </div>
 
-        {/* Submit */}
         <button
           type="submit"
-          className="bg-blue-600 hover:bg-blue-700 transition px-10 py-3 mt-6 text-white rounded-full font-medium shadow-md"
+          className="bg-blue-600 hover:bg-blue-700 transition px-10 py-3 mt-6 text-white rounded-full font-medium shadow-md cursor-pointer"
         >
           Add Doctor
         </button>

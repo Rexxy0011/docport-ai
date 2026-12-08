@@ -21,9 +21,9 @@ const DoctorsList = () => {
             key={index}
           >
             <img
-              className="bg-indigo-50 group-hover:bg-primary transition-all duration-500"
+              className="w-full aspect-square object-cover object-top bg-indigo-50 group-hover:bg-primary transition-all duration-500"
               src={item.image}
-              alt=""
+              alt={item.name}
             />
             <div className="p-4 ">
               <p className="text-neutral-800 text-lg font-medium">
