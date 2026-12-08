@@ -1,15 +1,23 @@
-import crypto from "crypto";
-import validator from "validator";
-import bcrypt from "bcrypt";
-import userModel from "../models/userModel.js";
-import jwt from "jsonwebtoken";
 import { v2 as cloudinary } from "cloudinary";
-import doctorModel from "../models/doctorModel.js";
-import appointmentModel from "../models/appointmentModel.js";
 import axios from "axios";
+import {
+  getDb,
+  getAuth,
+  FieldValue,
+  Timestamp,
+} from "../config/firebaseAdmin.js";
 import sweepExpiredOnlineBookings from "../utils/sweepExpiredBookings.js";
+import {
+  COLLECTIONS,
+  DEFAULT_USER_IMAGE,
+  buildSlotLockId,
+  createHttpError,
+  releaseSlotAndCancelAppointment,
+  serializeDoc,
+  toMillis,
+  toUserProfile,
+} from "../utils/firestoreHelpers.js";
 
-const TOKEN_TTL = "7d";
 const GENERIC_ERROR = "Something went wrong";
 // Window for the user to complete online payment before the slot is released.
 const ONLINE_PAYMENT_TTL_MS = 15 * 60 * 1000;
@@ -24,115 +32,125 @@ const parseAddressField = (address) => {
   }
 };
 
-const registerUser = async (req, res) => {
+// Creates/syncs a patient profile document in Firestore and ensures the
+// Firebase Auth user carries the trusted custom claim `{ role: "patient" }`.
+// Protected by `verifyFirebaseToken` (not `requireRole`) so newly registered
+// Firebase Auth users can bootstrap their profile immediately after sign-up.
+const syncUserProfile = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
-
-    if (!name || !password || !email) {
+    const uid = req.auth?.uid;
+    if (!uid) {
       return res
-        .status(400)
-        .json({ success: false, message: "Missing details" });
-    }
-    if (!validator.isEmail(email)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Enter a valid email" });
-    }
-    if (password.length < 8) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Enter a strong password" });
+        .status(401)
+        .json({ success: false, message: "Not authorized" });
     }
 
-    const existing = await userModel.findOne({ email });
-    if (existing) {
-      return res
-        .status(409)
-        .json({ success: false, message: "Email already registered" });
+    const auth = getAuth();
+    const db = getDb();
+    const userRecord = await auth.getUser(uid);
+    const existingClaims = userRecord.customClaims || {};
+
+    // Never downgrade an admin or doctor account into a patient.
+    if (existingClaims.role && existingClaims.role !== "patient") {
+      return res.status(403).json({
+        success: false,
+        message: "Staff accounts must sign in through the Admin/Doctor portal",
+      });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
+    if (existingClaims.role !== "patient") {
+      await auth.setCustomUserClaims(uid, {
+        ...existingClaims,
+        role: "patient",
+      });
+    }
 
-    const user = await userModel.create({
-      name,
-      email,
-      password: hashedPassword,
+    const userRef = db.collection(COLLECTIONS.USERS).doc(uid);
+    const existingSnap = await userRef.get();
+    const email = (userRecord.email || req.auth.email || "").trim().toLowerCase();
+    const providedName =
+      typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const fallbackName = email ? email.split("@")[0] : "Patient";
+    const resolvedName =
+      providedName ||
+      userRecord.displayName ||
+      req.auth.name ||
+      fallbackName;
+
+    const now = Timestamp.now();
+
+    if (!existingSnap.exists) {
+      await userRef.set({
+        name: resolvedName,
+        email,
+        image: userRecord.photoURL || DEFAULT_USER_IMAGE,
+        address: { line1: "", line2: "" },
+        gender: "Not Selected",
+        dob: "Not Selected",
+        phone: "000000000",
+        role: "patient",
+        createdAt: now,
+        updatedAt: now,
+      });
+    } else if (
+      providedName &&
+      (!existingSnap.data()?.name ||
+        existingSnap.data().name === "Patient" ||
+        existingSnap.data().name === fallbackName)
+    ) {
+      await userRef.set(
+        { name: providedName, updatedAt: now },
+        { merge: true }
+      );
+    }
+
+    const freshSnap = await userRef.get();
+    return res.json({
+      success: true,
+      userData: toUserProfile(freshSnap),
     });
-
-    const token = jwt.sign(
-      { id: user._id, role: "user" },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: TOKEN_TTL,
-      }
-    );
-
-    res.json({ success: true, token });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
-  }
-};
-
-const loginUser = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Missing credentials" });
-    }
-
-    const user = await userModel.findOne({ email });
-    if (!user) {
-      return res
-        .status(401)
-        .json({ success: false, message: "Invalid credentials" });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res
-        .status(401)
-        .json({ success: false, message: "Invalid credentials" });
-    }
-
-    const token = jwt.sign(
-      { id: user._id, role: "user" },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: TOKEN_TTL,
-      }
-    );
-
-    res.json({ success: true, token });
-  } catch (error) {
-    console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const getProfile = async (req, res) => {
   try {
-    const { userId } = req.body;
+    const userId = req.userId || req.auth?.uid || req.body?.userId;
+    const db = getDb();
+    const userRef = db.collection(COLLECTIONS.USERS).doc(userId);
+    let userSnap = await userRef.get();
 
-    const userData = await userModel
-      .findById(userId)
-      .select("-password -resetOtp -resetOtpExpireAt");
+    if (!userSnap.exists) {
+      const now = Timestamp.now();
+      const email = (req.auth?.email || "").trim().toLowerCase();
+      await userRef.set({
+        name: req.auth?.name || (email ? email.split("@")[0] : "Patient"),
+        email,
+        image: DEFAULT_USER_IMAGE,
+        address: { line1: "", line2: "" },
+        gender: "Not Selected",
+        dob: "Not Selected",
+        phone: "000000000",
+        role: "patient",
+        createdAt: now,
+        updatedAt: now,
+      });
+      userSnap = await userRef.get();
+    }
 
-    res.json({ success: true, userData });
+    return res.json({ success: true, userData: toUserProfile(userSnap) });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const updateProfile = async (req, res) => {
   try {
-    const userId = req.userId || req.body?.userId;
-    const { name, phone, address, dob, gender } = req.body;
+    const userId = req.userId || req.auth?.uid || req.body?.userId;
+    const { name, phone, address, dob, gender } = req.body || {};
     const imageFile = req.file;
 
     if (!name || !phone || !dob || !gender) {
@@ -141,7 +159,13 @@ const updateProfile = async (req, res) => {
         .json({ success: false, message: "Data missing" });
     }
 
-    const updatePayload = { name, phone, dob, gender };
+    const updatePayload = {
+      name,
+      phone,
+      dob,
+      gender,
+      updatedAt: Timestamp.now(),
+    };
 
     if (address) {
       const parsed = parseAddressField(address);
@@ -160,7 +184,11 @@ const updateProfile = async (req, res) => {
       updatePayload.image = imageUpload.secure_url;
     }
 
-    await userModel.findByIdAndUpdate(userId, updatePayload);
+    const db = getDb();
+    await db
+      .collection(COLLECTIONS.USERS)
+      .doc(userId)
+      .set(updatePayload, { merge: true });
 
     return res.json({ success: true, message: "Profile Updated" });
   } catch (error) {
@@ -171,7 +199,8 @@ const updateProfile = async (req, res) => {
 
 const bookAppointment = async (req, res) => {
   try {
-    const { userId, docId, slotDate, slotTime, paymentMethod } = req.body;
+    const userId = req.userId || req.auth?.uid || req.body?.userId;
+    const { docId, slotDate, slotTime, paymentMethod } = req.body || {};
 
     if (!docId || !slotDate || !slotTime) {
       return res
@@ -184,124 +213,174 @@ const bookAppointment = async (req, res) => {
         .json({ success: false, message: "Invalid payment method" });
     }
 
-    // Reclaim slots from abandoned online checkouts before we check availability.
+    // Reclaim slots from abandoned online checkouts before checking availability.
     await sweepExpiredOnlineBookings({ docId });
 
-    // Atomic slot reservation: add slotTime to slots_booked[slotDate]
-    // only if the doctor is available AND that time isn't already booked.
-    const reserved = await doctorModel.findOneAndUpdate(
-      {
-        _id: docId,
-        available: true,
-        [`slots_booked.${slotDate}`]: { $ne: slotTime },
-      },
-      { $addToSet: { [`slots_booked.${slotDate}`]: slotTime } },
-      { new: true }
-    );
+    const db = getDb();
+    const docRef = db.collection(COLLECTIONS.DOCTORS).doc(docId);
+    const userRef = db.collection(COLLECTIONS.USERS).doc(userId);
+    const lockRef = db
+      .collection(COLLECTIONS.SLOT_LOCKS)
+      .doc(buildSlotLockId(docId, slotDate, slotTime));
+    const apptRef = db.collection(COLLECTIONS.APPOINTMENTS).doc();
 
-    if (!reserved) {
-      const docExists = await doctorModel.findById(docId).select("available");
-      if (!docExists) {
-        return res
-          .status(404)
-          .json({ success: false, message: "Doctor not found" });
+    const appointmentId = await db.runTransaction(async (tx) => {
+      const [docSnap, lockSnap, userSnap] = await Promise.all([
+        tx.get(docRef),
+        tx.get(lockRef),
+        tx.get(userRef),
+      ]);
+
+      if (!docSnap.exists) {
+        throw createHttpError(404, "Doctor not found");
       }
-      if (!docExists.available) {
-        return res
-          .status(409)
-          .json({ success: false, message: "Doctor is not available" });
+
+      const rawDoc = docSnap.data() || {};
+      if (!rawDoc.available) {
+        throw createHttpError(409, "Doctor is not available");
       }
+
+      const slotsBooked = { ...(rawDoc.slots_booked || {}) };
+      const bookedForDay = Array.isArray(slotsBooked[slotDate])
+        ? [...slotsBooked[slotDate]]
+        : [];
+
+      if (lockSnap.exists || bookedForDay.includes(slotTime)) {
+        throw createHttpError(409, "Slot not available");
+      }
+
+      const userData = userSnap.exists
+        ? toUserProfile(userSnap)
+        : {
+            _id: userId,
+            id: userId,
+            name: req.auth?.name || "Patient",
+            email: req.auth?.email || "",
+            image: DEFAULT_USER_IMAGE,
+            address: { line1: "", line2: "" },
+            gender: "Not Selected",
+            dob: "Not Selected",
+            phone: "000000000",
+          };
+
+      const docSnapshot = { ...rawDoc, _id: docSnap.id, id: docSnap.id };
+      delete docSnapshot.slots_booked;
+      delete docSnapshot.password;
+
+      const now = Timestamp.now();
+      const paymentExpiresAt =
+        paymentMethod === "online"
+          ? Timestamp.fromMillis(Date.now() + ONLINE_PAYMENT_TTL_MS)
+          : undefined;
+
+      bookedForDay.push(slotTime);
+      slotsBooked[slotDate] = bookedForDay;
+
+      // Deterministic atomic lock prevents concurrent double-booking.
+      tx.create(lockRef, {
+        docId,
+        slotDate,
+        slotTime,
+        appointmentId: apptRef.id,
+        userId,
+        createdAt: now,
+      });
+
+      tx.update(docRef, {
+        slots_booked: slotsBooked,
+        updatedAt: now,
+      });
+
+      const appointmentPayload = {
+        userId,
+        docId,
+        userData,
+        docData: docSnapshot,
+        amount: Number(rawDoc.fees),
+        slotDate,
+        slotTime,
+        date: Date.now(),
+        cancelled: false,
+        payment: false,
+        isCompleted: false,
+        paymentMethod,
+        bookedVia: "web",
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (paymentExpiresAt) {
+        appointmentPayload.paymentExpiresAt = paymentExpiresAt;
+      }
+
+      tx.set(apptRef, appointmentPayload);
+      return apptRef.id;
+    });
+
+    return res.json({
+      success: true,
+      appointmentId,
+      message:
+        paymentMethod === "online"
+          ? "Appointment reserved. Please complete payment within 15 minutes."
+          : "Appointment Booked Successfully",
+    });
+  } catch (error) {
+    if (error?.status) {
+      return res
+        .status(error.status)
+        .json({ success: false, message: error.message });
+    }
+    // Firestore ALREADY_EXISTS (gRPC code 6) from tx.create race
+    if (error?.code === 6 || error?.code === "already-exists") {
       return res
         .status(409)
         .json({ success: false, message: "Slot not available" });
     }
-
-    const userData = await userModel
-      .findById(userId)
-      .select("-password -resetOtp -resetOtpExpireAt");
-    const docData = reserved.toObject();
-    delete docData.slots_booked;
-    delete docData.password;
-
-    const paymentExpiresAt =
-      paymentMethod === "online"
-        ? new Date(Date.now() + ONLINE_PAYMENT_TTL_MS)
-        : undefined;
-
-    try {
-      await appointmentModel.create({
-        userId,
-        docId,
-        userData,
-        docData,
-        amount: docData.fees,
-        slotDate,
-        slotTime,
-        date: Date.now(),
-        paymentMethod,
-        paymentExpiresAt,
-      });
-    } catch (createErr) {
-      await doctorModel.findByIdAndUpdate(docId, {
-        $pull: { [`slots_booked.${slotDate}`]: slotTime },
-      });
-      throw createErr;
-    }
-
-    res.json({
-      success: true,
-      message:
-        paymentMethod === "online"
-          ? "Appointment reserved — complete payment within 15 minutes"
-          : "Appointment Booked Successfully",
-    });
-  } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const listAppointment = async (req, res) => {
   try {
-    const { userId } = req.body;
+    const userId = req.userId || req.auth?.uid || req.body?.userId;
+    const db = getDb();
 
-    const appointments = await appointmentModel.find({ userId });
-    res.json({ success: true, appointments });
+    const snap = await db
+      .collection(COLLECTIONS.APPOINTMENTS)
+      .where("userId", "==", userId)
+      .orderBy("date", "desc")
+      .get();
+
+    const appointments = snap.docs.map(serializeDoc);
+    return res.json({ success: true, appointments });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const cancelAppointment = async (req, res) => {
   try {
-    const { userId, appointmentId } = req.body;
+    const userId = req.userId || req.auth?.uid || req.body?.userId;
+    const { appointmentId } = req.body || {};
+    const db = getDb();
 
-    const appointmentData = await appointmentModel.findById(appointmentId);
-    if (!appointmentData) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Appointment not found" });
-    }
-    if (String(appointmentData.userId) !== String(userId)) {
-      return res
-        .status(403)
-        .json({ success: false, message: "Unauthorized action" });
-    }
-
-    await appointmentModel.findByIdAndUpdate(appointmentId, {
-      cancelled: true,
+    await releaseSlotAndCancelAppointment(db, appointmentId, (apptData) => {
+      if (String(apptData.userId) !== String(userId)) {
+        throw createHttpError(403, "Unauthorized action");
+      }
     });
 
-    const { docId, slotDate, slotTime } = appointmentData;
-    await doctorModel.findByIdAndUpdate(docId, {
-      $pull: { [`slots_booked.${slotDate}`]: slotTime },
-    });
-
-    res.json({ success: true, message: "Appointment Cancelled" });
+    return res.json({ success: true, message: "Appointment Cancelled" });
   } catch (error) {
+    if (error?.status) {
+      return res
+        .status(error.status)
+        .json({ success: false, message: error.message });
+    }
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
@@ -309,7 +388,8 @@ const cancelAppointment = async (req, res) => {
 
 const initiatePayment = async (req, res) => {
   try {
-    const { userId, appointmentId } = req.body;
+    const userId = req.userId || req.auth?.uid || req.body?.userId;
+    const { appointmentId } = req.body || {};
 
     if (!appointmentId) {
       return res
@@ -317,12 +397,19 @@ const initiatePayment = async (req, res) => {
         .json({ success: false, message: "Missing appointmentId" });
     }
 
-    const appointment = await appointmentModel.findById(appointmentId);
-    if (!appointment) {
+    const db = getDb();
+    const apptSnap = await db
+      .collection(COLLECTIONS.APPOINTMENTS)
+      .doc(appointmentId)
+      .get();
+
+    if (!apptSnap.exists) {
       return res
         .status(404)
         .json({ success: false, message: "Appointment not found" });
     }
+
+    const appointment = apptSnap.data();
     if (String(appointment.userId) !== String(userId)) {
       return res
         .status(403)
@@ -344,17 +431,20 @@ const initiatePayment = async (req, res) => {
         message: "This appointment is set to pay at visit",
       });
     }
-    if (
-      appointment.paymentExpiresAt &&
-      appointment.paymentExpiresAt.getTime() < Date.now()
-    ) {
+
+    const expiresMs = toMillis(appointment.paymentExpiresAt);
+    if (expiresMs !== null && expiresMs < Date.now()) {
       return res
         .status(409)
         .json({ success: false, message: "Payment window expired" });
     }
 
-    const user = await userModel.findById(userId).select("email");
-    if (!user?.email) {
+    const userSnap = await db.collection(COLLECTIONS.USERS).doc(userId).get();
+    const email = userSnap.exists
+      ? userSnap.data()?.email || req.auth?.email
+      : req.auth?.email;
+
+    if (!email) {
       return res
         .status(400)
         .json({ success: false, message: "User email missing" });
@@ -369,9 +459,9 @@ const initiatePayment = async (req, res) => {
     const response = await axios.post(
       "https://api.paystack.co/transaction/initialize",
       {
-        email: user.email,
-        amount: Math.round(appointment.amount * 100), // paystack uses kobo
-        metadata: { appointmentId: String(appointment._id) },
+        email,
+        amount: Math.round(Number(appointment.amount) * 100), // paystack uses kobo
+        metadata: { appointmentId: apptSnap.id },
         callback_url: callbackUrl,
       },
       {
@@ -382,13 +472,13 @@ const initiatePayment = async (req, res) => {
       }
     );
 
-    res.json({
+    return res.json({
       success: true,
       authorization_url: response.data.data.authorization_url,
     });
   } catch (error) {
     console.log(error.response?.data || error);
-    res
+    return res
       .status(500)
       .json({ success: false, message: "Payment initialization failed" });
   }
@@ -396,7 +486,8 @@ const initiatePayment = async (req, res) => {
 
 const verifyPayment = async (req, res) => {
   try {
-    const { userId, reference } = req.body;
+    const userId = req.userId || req.auth?.uid || req.body?.userId;
+    const { reference } = req.body || {};
 
     if (!reference) {
       return res
@@ -405,7 +496,7 @@ const verifyPayment = async (req, res) => {
     }
 
     const response = await axios.get(
-      `https://api.paystack.co/transaction/verify/${reference}`,
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
       {
         headers: {
           Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
@@ -427,12 +518,17 @@ const verifyPayment = async (req, res) => {
         .json({ success: false, message: "Transaction missing appointment" });
     }
 
-    const appointment = await appointmentModel.findById(appointmentId);
-    if (!appointment) {
+    const db = getDb();
+    const apptRef = db.collection(COLLECTIONS.APPOINTMENTS).doc(appointmentId);
+    const apptSnap = await apptRef.get();
+
+    if (!apptSnap.exists) {
       return res
         .status(404)
         .json({ success: false, message: "Appointment not found" });
     }
+
+    const appointment = apptSnap.data();
     if (String(appointment.userId) !== String(userId)) {
       return res
         .status(403)
@@ -440,7 +536,7 @@ const verifyPayment = async (req, res) => {
     }
 
     // Confirm Paystack charged the expected amount (kobo).
-    const expectedAmount = Math.round(appointment.amount * 100);
+    const expectedAmount = Math.round(Number(appointment.amount) * 100);
     if (Number(data.amount) !== expectedAmount) {
       return res
         .status(409)
@@ -448,9 +544,10 @@ const verifyPayment = async (req, res) => {
     }
 
     if (!appointment.payment) {
-      await appointmentModel.findByIdAndUpdate(appointmentId, {
+      await apptRef.update({
         payment: true,
-        $unset: { paymentExpiresAt: "" },
+        paymentExpiresAt: FieldValue.delete(),
+        updatedAt: Timestamp.now(),
       });
     }
 
@@ -466,111 +563,8 @@ const verifyPayment = async (req, res) => {
   }
 };
 
-// ======================== PASSWORD RESET (OTP) ========================
-
-const findUserByEmail = (email) => {
-  const escaped = email.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return userModel.findOne({ email: { $regex: `^${escaped}$`, $options: "i" } });
-};
-
-const sendResetOtp = async (req, res) => {
-  try {
-    const { email } = req.body;
-    if (!email) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Email is required" });
-    }
-
-    const user = await findUserByEmail(email);
-    if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "No account found with that email" });
-    }
-
-    const otp = crypto.randomInt(100000, 1000000).toString();
-    user.resetOtp = await bcrypt.hash(otp, 10);
-    user.resetOtpExpireAt = Date.now() + 10 * 60 * 1000;
-    await user.save();
-
-    // TODO: Send `otp` via Nodemailer / Resend in production
-    console.log(`[Password Reset OTP] ${user.email}: ${otp}`);
-
-    const response = {
-      success: true,
-      message: "Reset code generated (valid for 10 minutes)",
-    };
-    if (
-      process.env.NODE_ENV !== "production" ||
-      process.env.EXPOSE_DEV_OTP === "true"
-    ) {
-      response.devOtp = otp;
-    }
-    return res.json(response);
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({ success: false, message: GENERIC_ERROR });
-  }
-};
-
-const resetPassword = async (req, res) => {
-  try {
-    const { email, otp, newPassword } = req.body;
-    if (!email || !otp || !newPassword) {
-      return res.status(400).json({
-        success: false,
-        message: "Email, code, and new password are required",
-      });
-    }
-    if (newPassword.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: "Password must be at least 6 characters",
-      });
-    }
-
-    const user = await findUserByEmail(email);
-    if (!user || !user.resetOtp) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid or expired reset code" });
-    }
-
-    if (user.resetOtpExpireAt < Date.now()) {
-      user.resetOtp = "";
-      user.resetOtpExpireAt = 0;
-      await user.save();
-      return res
-        .status(400)
-        .json({ success: false, message: "Reset code has expired" });
-    }
-
-    const isValid = await bcrypt.compare(String(otp).trim(), user.resetOtp);
-    if (!isValid) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid reset code" });
-    }
-
-    user.password = await bcrypt.hash(newPassword, 10);
-    user.resetOtp = "";
-    user.resetOtpExpireAt = 0;
-    await user.save();
-
-    return res.json({
-      success: true,
-      message: "Password reset successfully",
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({ success: false, message: GENERIC_ERROR });
-  }
-};
-
 export {
-  registerUser,
-  loginUser,
+  syncUserProfile,
   getProfile,
   updateProfile,
   bookAppointment,
@@ -578,6 +572,4 @@ export {
   cancelAppointment,
   initiatePayment,
   verifyPayment,
-  sendResetOtp,
-  resetPassword,
 };
