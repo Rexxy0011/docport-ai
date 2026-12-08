@@ -1,22 +1,22 @@
-import { MongoMemoryServer } from "mongodb-memory-server";
-import mongoose from "mongoose";
-import { beforeAll, afterAll, afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
+import {
+  createMockFirebase,
+  MockFieldValue,
+  MockTimestamp,
+} from "./mockFirebase.js";
 
-let mongod;
+const mockFirebase = createMockFirebase();
 
-beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
-  await mongoose.connect(mongod.getUri());
-});
+globalThis.__MOCK_FIREBASE__ = mockFirebase;
 
-afterEach(async () => {
-  const collections = mongoose.connection.collections;
-  for (const key of Object.keys(collections)) {
-    await collections[key].deleteMany({});
-  }
-});
+vi.mock("../config/firebaseAdmin.js", () => ({
+  initFirebaseAdmin: vi.fn(),
+  getDb: () => mockFirebase.db,
+  getAuth: () => mockFirebase.auth,
+  FieldValue: MockFieldValue,
+  Timestamp: MockTimestamp,
+}));
 
-afterAll(async () => {
-  await mongoose.disconnect();
-  if (mongod) await mongod.stop();
+afterEach(() => {
+  mockFirebase.reset();
 });
