@@ -1,15 +1,18 @@
 import validator from "validator";
-import bcrypt from "bcrypt";
 import { v2 as cloudinary } from "cloudinary";
-import doctorModel from "../models/doctorModel.js";
-import jwt from "jsonwebtoken";
-import appointmentModel from "../models/appointmentModel.js";
-import userModel from "../models/userModel.js";
+import { getDb, getAuth, Timestamp } from "../config/firebaseAdmin.js";
+import {
+  COLLECTIONS,
+  releaseSlotAndCancelAppointment,
+  serializeDoc,
+  toDoctorProfile,
+} from "../utils/firestoreHelpers.js";
 
-const TOKEN_TTL = "7d";
 const GENERIC_ERROR = "Something went wrong";
 
 const addDoctor = async (req, res) => {
+  let createdUid = null;
+
   try {
     const {
       name,
@@ -21,7 +24,7 @@ const addDoctor = async (req, res) => {
       about,
       fees,
       address,
-    } = req.body;
+    } = req.body || {};
     const imageFile = req.file;
 
     if (
@@ -56,147 +59,160 @@ const addDoctor = async (req, res) => {
 
     let parsedAddress;
     try {
-      parsedAddress = typeof address === "string" ? JSON.parse(address) : address;
+      parsedAddress =
+        typeof address === "string" ? JSON.parse(address) : address;
     } catch {
       return res
         .status(400)
         .json({ success: false, message: "Invalid address format" });
     }
 
-    const existing = await doctorModel.findOne({ email: normalizedEmail });
-    if (existing) {
+    const auth = getAuth();
+    const db = getDb();
+
+    // Check if an account with this email already exists in Firebase Auth.
+    try {
+      await auth.getUserByEmail(normalizedEmail);
       return res
         .status(409)
         .json({ success: false, message: "Doctor email already registered" });
+    } catch (lookupErr) {
+      if (lookupErr?.code !== "auth/user-not-found") {
+        throw lookupErr;
+      }
     }
-
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
 
     const imageUpload = await cloudinary.uploader.upload(imageFile.path, {
       resource_type: "image",
     });
 
-    await doctorModel.create({
-      name,
+    const userRecord = await auth.createUser({
       email: normalizedEmail,
-      image: imageUpload.secure_url,
-      password: hashedPassword,
-      speciality,
-      degree,
-      experience,
-      about,
-      fees,
-      address: parsedAddress,
-      date: Date.now(),
+      password,
+      displayName: name.trim(),
     });
+    createdUid = userRecord.uid;
 
-    res.json({ success: true, message: "Doctor Added" });
+    await auth.setCustomUserClaims(createdUid, { role: "doctor" });
+
+    const now = Timestamp.now();
+    await db
+      .collection(COLLECTIONS.DOCTORS)
+      .doc(createdUid)
+      .set({
+        name: name.trim(),
+        email: normalizedEmail,
+        image: imageUpload.secure_url,
+        speciality,
+        degree,
+        experience,
+        about,
+        available: true,
+        fees: Number(fees),
+        address: parsedAddress,
+        date: Date.now(),
+        slots_booked: {},
+        createdAt: now,
+        updatedAt: now,
+      });
+
+    return res.json({
+      success: true,
+      message: "Doctor Added",
+      doctorId: createdUid,
+    });
   } catch (error) {
-    console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
-  }
-};
-
-const loginAdmin = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    if (
-      !email ||
-      email.trim().toLowerCase() !==
-        process.env.ADMIN_EMAIL?.trim().toLowerCase() ||
-      password !== process.env.ADMIN_PASSWORD
-    ) {
-      return res
-        .status(401)
-        .json({ success: false, message: "Invalid credentials" });
+    // Roll back Firebase Auth user if Firestore write failed after user creation.
+    if (createdUid) {
+      try {
+        await getAuth().deleteUser(createdUid);
+      } catch (rollbackErr) {
+        console.log("Failed to rollback Auth user:", rollbackErr);
+      }
     }
-
-    const token = jwt.sign({ role: "admin" }, process.env.JWT_SECRET, {
-      expiresIn: TOKEN_TTL,
-    });
-    res.json({ success: true, token });
-  } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const allDoctors = async (req, res) => {
   try {
-    const doctors = await doctorModel.find({}).select("-password");
-    res.json({ success: true, doctors });
+    const db = getDb();
+    const snap = await db.collection(COLLECTIONS.DOCTORS).get();
+    const doctors = snap.docs.map(toDoctorProfile);
+    return res.json({ success: true, doctors });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const AppointmentsAdmin = async (req, res) => {
   try {
-    const appointments = await appointmentModel.find({});
-    res.json({ success: true, appointments });
+    const db = getDb();
+    const snap = await db
+      .collection(COLLECTIONS.APPOINTMENTS)
+      .orderBy("date", "desc")
+      .get();
+    const appointments = snap.docs.map(serializeDoc);
+    return res.json({ success: true, appointments });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const appointmentCancel = async (req, res) => {
   try {
-    const { appointmentId } = req.body;
+    const { appointmentId } = req.body || {};
+    const db = getDb();
 
-    const appointmentData = await appointmentModel.findById(appointmentId);
-    if (!appointmentData) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Appointment not found" });
-    }
+    await releaseSlotAndCancelAppointment(db, appointmentId);
 
-    await appointmentModel.findByIdAndUpdate(appointmentId, {
-      cancelled: true,
-    });
-
-    const { docId, slotDate, slotTime } = appointmentData;
-    await doctorModel.findByIdAndUpdate(docId, {
-      $pull: { [`slots_booked.${slotDate}`]: slotTime },
-    });
-
-    res.json({ success: true, message: "Appointment Cancelled" });
+    return res.json({ success: true, message: "Appointment Cancelled" });
   } catch (error) {
+    if (error?.status) {
+      return res
+        .status(error.status)
+        .json({ success: false, message: error.message });
+    }
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 const adminDashboard = async (req, res) => {
   try {
-    const [doctors, users, appointments] = await Promise.all([
-      doctorModel.countDocuments({}),
-      userModel.countDocuments({}),
-      appointmentModel.find({}).sort({ date: -1 }).limit(5),
-    ]);
+    const db = getDb();
 
-    const totalAppointments = await appointmentModel.countDocuments({});
+    const [doctorsCount, usersCount, totalApptsCount, latestSnap] =
+      await Promise.all([
+        db.collection(COLLECTIONS.DOCTORS).count().get(),
+        db.collection(COLLECTIONS.USERS).count().get(),
+        db.collection(COLLECTIONS.APPOINTMENTS).count().get(),
+        db
+          .collection(COLLECTIONS.APPOINTMENTS)
+          .orderBy("date", "desc")
+          .limit(5)
+          .get(),
+      ]);
 
     const dashData = {
-      doctors,
-      appointment: totalAppointments,
-      patients: users,
-      latestAppointments: appointments,
+      doctors: doctorsCount.data().count,
+      appointment: totalApptsCount.data().count,
+      patients: usersCount.data().count,
+      latestAppointments: latestSnap.docs.map(serializeDoc),
     };
 
-    res.json({ success: true, dashData });
+    return res.json({ success: true, dashData });
   } catch (error) {
     console.log(error);
-    res.status(500).json({ success: false, message: GENERIC_ERROR });
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
 };
 
 export {
   addDoctor,
-  loginAdmin,
   allDoctors,
   AppointmentsAdmin,
   appointmentCancel,
