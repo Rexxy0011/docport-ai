@@ -2,15 +2,17 @@ import express from "express";
 import cors from "cors";
 import multer from "multer";
 import "dotenv/config";
-import connectDB from "./config/mongodb.js";
+import { initFirebaseAdmin } from "./config/firebaseAdmin.js";
 import connectCloudinary from "./config/cloudinary.js";
 import adminRouter from "./routes/adminRoute.js";
 import doctorRouter from "./routes/doctorRoute.js";
 import userRouter from "./routes/userRoute.js";
+import integrationRouter from "./routes/integrationRoute.js";
 
 const app = express();
 const port = process.env.PORT || 4000;
-connectDB();
+
+initFirebaseAdmin();
 connectCloudinary();
 
 app.use(express.json());
@@ -37,6 +39,7 @@ app.use(
 app.use("/api/admin", adminRouter);
 app.use("/api/doctor", doctorRouter);
 app.use("/api/user", userRouter);
+app.use("/api/integrations", integrationRouter);
 
 app.get("/", (req, res) => {
   res.send("API WORKING");
@@ -61,4 +64,8 @@ app.use((err, req, res, next) => {
     .json({ success: false, message: "Something went wrong" });
 });
 
-app.listen(port, () => console.log("Server Started", port));
+if (!process.env.VERCEL) {
+  app.listen(port, () => console.log("Server Started", port));
+}
+
+export default app;
