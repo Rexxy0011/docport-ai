@@ -8,11 +8,10 @@ import { getAuth as getFirebaseAuth } from "firebase-admin/auth";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const parseServiceAccountJson = (raw) => {
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(/^["']|["']$/g, "");
   if (trimmed.startsWith("{")) {
     return JSON.parse(trimmed);
   }
-  // Support base64-encoded JSON (handy for single-line Vercel env vars).
   const decoded = Buffer.from(trimmed, "base64").toString("utf8");
   return JSON.parse(decoded);
 };
@@ -27,8 +26,10 @@ const loadCredential = () => {
     const resolved = path.isAbsolute(rawPath)
       ? rawPath
       : path.resolve(__dirname, "..", rawPath);
-    const serviceAccount = JSON.parse(fs.readFileSync(resolved, "utf8"));
-    return cert(serviceAccount);
+    if (fs.existsSync(resolved)) {
+      const serviceAccount = JSON.parse(fs.readFileSync(resolved, "utf8"));
+      return cert(serviceAccount);
+    }
   }
 
   if (

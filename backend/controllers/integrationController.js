@@ -430,9 +430,12 @@ const voiceBookAppointment = async (req, res) => {
 
     let paymentUrl = null;
     if (paymentMethod === "online" && isSquareConfigured()) {
+      const frontendOrigin = (process.env.FRONTEND_URL || "").trim().replace(/\/+$/, "");
       const callbackUrl =
         process.env.PAYMENT_CALLBACK_URL ||
-        "https://docport-eta.vercel.app/payment-success";
+        (frontendOrigin
+          ? `${frontendOrigin}/payment-success`
+          : "https://docport-eta.vercel.app/payment-success");
 
       const checkout = await createSquareCheckoutLink({
         appointmentId: booked.appointmentId,

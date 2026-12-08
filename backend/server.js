@@ -17,17 +17,24 @@ connectCloudinary();
 
 app.use(express.json());
 
-const allowedOrigins = (process.env.CORS_ORIGINS || "")
-  .split(",")
-  .map((o) => o.trim())
+const normalizeOrigin = (url) => String(url || "").trim().replace(/\/+$/, "");
+
+const allowedOrigins = [
+  ...(process.env.CORS_ORIGINS || "").split(","),
+  process.env.FRONTEND_URL || "",
+  process.env.ADMIN_URL || "",
+]
+  .map(normalizeOrigin)
   .filter(Boolean);
 
 app.use(
   cors({
     origin: (origin, cb) => {
-      // Allow non-browser requests (curl, server-to-server) with no Origin header.
       if (!origin) return cb(null, true);
-      if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      if (
+        allowedOrigins.length === 0 ||
+        allowedOrigins.includes(normalizeOrigin(origin))
+      ) {
         return cb(null, true);
       }
       return cb(new Error("Not allowed by CORS"));
@@ -45,7 +52,6 @@ app.get("/", (req, res) => {
   res.send("API WORKING");
 });
 
-// Multer errors (file too large, bad mime) surface here.
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
     return res.status(400).json({ success: false, message: err.message });

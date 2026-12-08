@@ -447,9 +447,12 @@ const initiatePayment = async (req, res) => {
         .json({ success: false, message: "User email missing" });
     }
 
+    const frontendOrigin = (process.env.FRONTEND_URL || "").trim().replace(/\/+$/, "");
     const callbackUrl =
       process.env.PAYMENT_CALLBACK_URL ||
-      (req.headers.origin
+      (frontendOrigin
+        ? `${frontendOrigin}/payment-success`
+        : req.headers.origin
         ? `${req.headers.origin}/payment-success`
         : "https://docport-eta.vercel.app/payment-success");
 
