@@ -55,7 +55,7 @@ const Navbar = () => {
         </NavLink>
 
         <a
-          href="https://docport-admin.vercel.app/"
+          href="https://docport-ai-admin.vercel.app/"
           target="_blank"
           rel="noreferrer"
           className="px-4 py-1 border border-gray-400 rounded-full text-gray-700 hover:bg-gray-100 transition"
@@ -165,7 +165,7 @@ const Navbar = () => {
             </NavLink>
 
             <a
-              href="https://docport-admin.vercel.app/"
+              href="https://docport-ai-admin.vercel.app/"
               target="_blank"
               rel="noreferrer"
               className="px-6 py-2 mt-3 border border-gray-400 rounded-full text-gray-700 hover:bg-gray-100 transition"
