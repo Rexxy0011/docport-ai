@@ -4,15 +4,14 @@ import { assets } from "../assets/assets";
 const Header = () => {
   return (
     <div className="flex flex-col md:flex-row flex-wrap bg-primary rounded-lg px-6 md:px-10 lg:px-20">
-      {/* left side */}
       <div className="md:w-1/2 flex flex-col items-start justify-center gap-4 py-10 m-auto md:py-[10vw] md:mb-[-30px]">
-        <p className="text-3xl md:text-4xl lg:text-5xl  text-gray-800 font-semibold leading-tight md:leading-tight lg:leading-tight">
-          Find the Right Doctor for You
+        <p className="text-3xl md:text-4xl lg:text-5xl text-gray-800 font-semibold leading-tight md:leading-tight lg:leading-tight">
+          Book a doctor you can trust
         </p>
         <div className="flex flex-col md:flex-row items-center gap-3 text-gray-800 text-sm font-light">
           <p>
-            Built for modern healthcare — DocPort makes booking,
-            <br /> managing, and meeting with doctors effortless
+            See an experienced doctor or specialist in London, often on the same
+            day. Pick a time that works for you and book in minutes.
           </p>
         </div>
         <a
@@ -24,13 +23,11 @@ const Header = () => {
         </a>
       </div>
 
-      {/* Right side */}
-
       <div className="md:w-1/2 relative">
         <img
           className="w-130 md:absolute bottom-0 h-auto rounded-lg"
-          src={assets.nurse4}
-          alt=""
+          src={assets.heroDoctor}
+          alt="DocPort clinician"
         />
       </div>
     </div>
