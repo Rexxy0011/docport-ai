@@ -22,9 +22,9 @@ const MONTHS = [
 
 const AppContextProvider = (props) => {
   const calculateAge = (dob) => {
-    if (!dob || dob === "Not Selected") return "—";
+    if (!dob || dob === "Not Selected") return "-";
     const birthDate = new Date(dob);
-    if (Number.isNaN(birthDate.getTime())) return "—";
+    if (Number.isNaN(birthDate.getTime())) return "-";
     const today = new Date();
     let age = today.getFullYear() - birthDate.getFullYear();
     const monthDiff = today.getMonth() - birthDate.getMonth();
@@ -34,7 +34,7 @@ const AppContextProvider = (props) => {
     ) {
       age -= 1;
     }
-    return age >= 0 ? age : "—";
+    return age >= 0 ? age : "-";
   };
 
   const slotDateFormat = (slotDate) => {

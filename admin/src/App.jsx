@@ -20,8 +20,9 @@ const App = () => {
 
   if (adminAuthLoading || doctorAuthLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f8f9fd] text-gray-500 text-sm">
-        Loading session...
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-50 text-slate-500 text-sm">
+        <div className="h-8 w-8 rounded-full border-2 border-slate-200 border-t-slate-900 animate-spin" />
+        <p>Loading clinic portal...</p>
       </div>
     );
   }
@@ -30,7 +31,13 @@ const App = () => {
     return (
       <>
         <Login />
-        <Toaster position="top-center" />
+        <Toaster
+          position="top-center"
+          toastOptions={{
+            className:
+              "!rounded-xl !bg-slate-900 !text-white !text-sm !shadow-lg",
+          }}
+        />
       </>
     );
   }
@@ -38,37 +45,52 @@ const App = () => {
   const homeRedirect = aToken ? "/admin-dashboard" : "/doctor-dashboard";
 
   return (
-    <div className="bg-[#f8f9fd]">
-      <Toaster position="top-center" />
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          className: "!rounded-xl !bg-slate-900 !text-white !text-sm !shadow-lg",
+        }}
+      />
       <Navbar />
 
-      <div className="flex items-start">
+      <div className="flex flex-1 min-h-0">
         <Sidebar />
-        <Routes>
-          <Route path="/" element={<Navigate to={homeRedirect} replace />} />
+        <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 overflow-x-hidden">
+          <div className="mx-auto w-full max-w-6xl">
+            <Routes>
+              <Route path="/" element={<Navigate to={homeRedirect} replace />} />
 
-          {aToken && (
-            <>
-              <Route path="/admin-dashboard" element={<Dashboard />} />
-              <Route path="/all-appointments" element={<AllApointments />} />
-              <Route path="/add-doctor" element={<AddDoctor />} />
-              <Route path="/doctor-list" element={<DoctorsList />} />
-            </>
-          )}
+              {aToken && (
+                <>
+                  <Route path="/admin-dashboard" element={<Dashboard />} />
+                  <Route
+                    path="/all-appointments"
+                    element={<AllApointments />}
+                  />
+                  <Route path="/add-doctor" element={<AddDoctor />} />
+                  <Route path="/doctor-list" element={<DoctorsList />} />
+                </>
+              )}
 
-          {dToken && (
-            <>
-              <Route path="/doctor-dashboard" element={<DoctorDashboard />} />
-              <Route
-                path="/doctor-appointments"
-                element={<DoctorAppointment />}
-              />
-              <Route path="/doctor-profile" element={<DoctorProfile />} />
-            </>
-          )}
+              {dToken && (
+                <>
+                  <Route
+                    path="/doctor-dashboard"
+                    element={<DoctorDashboard />}
+                  />
+                  <Route
+                    path="/doctor-appointments"
+                    element={<DoctorAppointment />}
+                  />
+                  <Route path="/doctor-profile" element={<DoctorProfile />} />
+                </>
+              )}
 
-          <Route path="*" element={<Navigate to={homeRedirect} replace />} />
-        </Routes>
+              <Route path="*" element={<Navigate to={homeRedirect} replace />} />
+            </Routes>
+          </div>
+        </main>
       </div>
     </div>
   );

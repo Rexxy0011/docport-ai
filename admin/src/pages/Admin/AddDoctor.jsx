@@ -1,30 +1,32 @@
 import React, { useState } from "react";
-import { assets } from "../../assets/assets";
 import { toast } from "react-hot-toast";
 import { adminApi, apiErrorMessage } from "../../utils/apiClient";
 
 const AddDoctor = () => {
-  const [docImg, setDocImg] = useState(false);
+  const [docImg, setDocImg] = useState(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [experience, setExperience] = useState("1 Year");
+  const [showPassword, setShowPassword] = useState(false);
+  const [experience, setExperience] = useState("5 Years");
   const [fees, setFees] = useState("");
   const [about, setAbout] = useState("");
   const [speciality, setSpeciality] = useState("General Practitioner");
-
   const [address1, setAddress1] = useState("");
   const [address2, setAddress2] = useState("");
   const [degree, setDegree] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const onSubmitHandler = async (event) => {
     event.preventDefault();
+    if (submitting) return;
 
+    if (!docImg) {
+      return toast.error("Please upload a clinician portrait.");
+    }
+
+    setSubmitting(true);
     try {
-      if (!docImg) {
-        return toast.error("Image not selected");
-      }
-
       const formData = new FormData();
 
       formData.append("image", docImg);
@@ -41,14 +43,11 @@ const AddDoctor = () => {
         JSON.stringify({ line1: address1, line2: address2 })
       );
 
-      const { data } = await adminApi.post(
-        "/api/admin/add-doctor",
-        formData
-      );
+      const { data } = await adminApi.post("/api/admin/add-doctor", formData);
 
       if (data.success) {
         toast.success(data.message);
-        setDocImg(false);
+        setDocImg(null);
         setName("");
         setPassword("");
         setEmail("");
@@ -62,113 +61,190 @@ const AddDoctor = () => {
       }
     } catch (error) {
       toast.error(apiErrorMessage(error));
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <form onSubmit={onSubmitHandler} className="m-4 w-full max-w-4xl mx-auto">
-      <p className="mb-4 text-xl font-semibold text-gray-800">Add Doctor</p>
+    <form onSubmit={onSubmitHandler} className="space-y-6 max-w-4xl">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-sky-700">
+          Clinician Onboarding
+        </p>
+        <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900">
+          Add Clinician
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Create a new London clinician profile and enable immediate online and AI voice booking.
+        </p>
+      </div>
 
-      <div className="bg-white px-6 py-8 border rounded-xl shadow-sm w-full max-h-[80vh] overflow-y-auto">
-        <div className="flex items-center gap-4 mb-8">
-          <label htmlFor="doc-img" className="cursor-pointer">
-            <img
-              className="w-20 h-20 rounded-full object-cover border shadow-sm bg-gray-100"
-              src={docImg ? URL.createObjectURL(docImg) : assets.upload_area}
-              alt=""
-            />
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-7">
+        <div className="flex flex-wrap items-center gap-5 pb-6 border-b border-slate-100">
+          <label
+            htmlFor="doc-img"
+            className="group relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 cursor-pointer transition hover:border-slate-400"
+          >
+            {docImg ? (
+              <img
+                className="h-full w-full object-cover object-top"
+                src={URL.createObjectURL(docImg)}
+                alt="Clinician preview"
+              />
+            ) : (
+              <div className="flex flex-col items-center gap-1 text-slate-400 group-hover:text-slate-600">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" x2="12" y1="3" y2="15" />
+                </svg>
+                <span className="text-[11px] font-medium">Portrait</span>
+              </div>
+            )}
           </label>
           <input
-            onChange={(e) => setDocImg(e.target.files[0])}
+            onChange={(e) => setDocImg(e.target.files?.[0] || null)}
             type="file"
+            accept="image/png,image/jpeg,image/webp"
             id="doc-img"
             hidden
           />
-          <p className="text-gray-500 text-sm">
-            <span className="font-medium text-gray-700">
-              Upload doctor picture
-            </span>
-            <br />
-            JPG, PNG only
-          </p>
+
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-slate-900">
+              Clinician Portrait
+            </p>
+            <p className="text-xs text-slate-500">
+              {docImg
+                ? docImg.name
+                : "Upload a clean headshot in JPG, PNG, or WebP format."}
+            </p>
+            <label
+              htmlFor="doc-img"
+              className="mt-2 inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 cursor-pointer"
+            >
+              {docImg ? "Change photo" : "Choose photo"}
+            </label>
+          </div>
         </div>
 
-        <div className="flex flex-col lg:flex-row gap-8 text-gray-700">
-          <div className="w-full lg:flex-1 flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">Doctor Name</p>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Full Name
+              </label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                 type="text"
                 placeholder="Dr. Full Name"
                 required
               />
             </div>
 
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">Doctor Email</p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Clinic Email
+              </label>
               <input
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                 type="email"
                 placeholder="doctor@docport.co.uk"
                 required
               />
             </div>
 
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">Doctor Password</p>
-              <input
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
-                type="password"
-                placeholder="Minimum 8 characters"
-                required
-              />
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Portal Password
+              </label>
+              <div className="relative">
+                <input
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Minimum 8 characters"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">Experience</p>
-              <select
-                value={experience}
-                onChange={(e) => setExperience(e.target.value)}
-                className="border rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-400 outline-none"
-              >
-                {Array.from({ length: 20 }, (_, i) => (
-                  <option
-                    key={i}
-                    value={`${i + 1} ${i + 1 === 1 ? "Year" : "Years"}`}
-                  >
-                    {i + 1} {i + 1 === 1 ? "Year" : "Years"}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Experience
+                </label>
+                <select
+                  value={experience}
+                  onChange={(e) => setExperience(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                >
+                  {Array.from({ length: 20 }, (_, i) => (
+                    <option
+                      key={i}
+                      value={`${i + 1} ${i + 1 === 1 ? "Year" : "Years"}`}
+                    >
+                      {i + 1} {i + 1 === 1 ? "Year" : "Years"}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">Consultation Fee (£)</p>
-              <input
-                value={fees}
-                onChange={(e) => setFees(e.target.value)}
-                className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
-                type="number"
-                placeholder="e.g. 110"
-                required
-              />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Consultation Fee (£)
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+                    £
+                  </span>
+                  <input
+                    value={fees}
+                    onChange={(e) => setFees(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-8 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                    type="number"
+                    min="0"
+                    placeholder="120"
+                    required
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="w-full lg:flex-1 flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">Speciality</p>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Speciality
+              </label>
               <select
                 value={speciality}
                 onChange={(e) => setSpeciality(e.target.value)}
-                className="border rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-400 outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
               >
                 <option value="General Practitioner">
                   General Practitioner
@@ -181,24 +257,28 @@ const AddDoctor = () => {
               </select>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">Qualifications</p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Qualifications
+              </label>
               <input
                 value={degree}
                 onChange={(e) => setDegree(e.target.value)}
-                className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                 type="text"
                 placeholder="e.g. MBBS, MRCGP"
                 required
               />
             </div>
 
-            <div className="flex flex-col gap-1">
-              <p className="font-medium">Clinic Address</p>
+            <div className="space-y-2.5">
+              <label className="block text-xs font-semibold text-slate-700">
+                Clinic Address
+              </label>
               <input
                 value={address1}
                 onChange={(e) => setAddress1(e.target.value)}
-                className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                 type="text"
                 placeholder="e.g. 48 Harley Street, Marylebone"
                 required
@@ -206,7 +286,7 @@ const AddDoctor = () => {
               <input
                 value={address2}
                 onChange={(e) => setAddress2(e.target.value)}
-                className="border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-400 outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                 type="text"
                 placeholder="e.g. London W1G 9PU"
                 required
@@ -215,24 +295,29 @@ const AddDoctor = () => {
           </div>
         </div>
 
-        <div>
-          <p className="mt-6 mb-2 font-medium">About Doctor</p>
+        <div className="pt-2">
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            Clinical Biography
+          </label>
           <textarea
             value={about}
             onChange={(e) => setAbout(e.target.value)}
-            className="w-full px-4 pt-3 border rounded-lg focus:ring-2 focus:ring-blue-400 outline-none"
-            rows={5}
-            placeholder="Clinical background and areas of focus..."
+            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+            rows={4}
+            placeholder="Clinical background, sub-specialities, and areas of focus..."
             required
           />
         </div>
 
-        <button
-          type="submit"
-          className="bg-blue-600 hover:bg-blue-700 transition px-10 py-3 mt-6 text-white rounded-full font-medium shadow-md cursor-pointer"
-        >
-          Add Doctor
-        </button>
+        <div className="flex items-center justify-end border-t border-slate-100 pt-5">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-60"
+          >
+            {submitting ? "Adding clinician..." : "Add clinician"}
+          </button>
+        </div>
       </div>
     </form>
   );

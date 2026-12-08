@@ -9,9 +9,10 @@ import { toast } from "react-hot-toast";
 import { DoctorContext } from "../context/DoctorContext";
 import { useNavigate } from "react-router-dom";
 import { auth, firebaseAuthErrorMessage } from "../config/firebase";
+import { assets } from "../assets/assets";
 
 const Login = () => {
-  const [state, setState] = useState("Admin");
+  const [state, setState] = useState("Doctor");
   const [forgotMode, setForgotMode] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,7 +35,7 @@ const Login = () => {
       if (forgotMode) {
         await sendPasswordResetEmail(auth, cleanEmail);
         toast.success(
-          "Password reset email sent! Check your inbox (and spam folder)."
+          "Password reset email sent. Check your inbox and spam folder."
         );
         setPassword("");
         setForgotMode(false);
@@ -56,7 +57,7 @@ const Login = () => {
       } else {
         if (role !== "doctor") {
           await signOut(auth);
-          toast.error("This account does not have Doctor access.");
+          toast.error("This account does not have Clinician access.");
           return;
         }
         setDToken(tokenResult.token);
@@ -70,142 +71,209 @@ const Login = () => {
   };
 
   return (
-    <form onSubmit={onSubmitHandler} className="min-h-[80vh] flex items-center">
-      <div className="flex flex-col gap-3 m-auto items-start p-8 min-w-[340px] sm:min-w-96 border rounded-xl text-[#5E5E5E] text-sm shadow-lg">
-        <p className="text-2xl font-semibold m-auto">
-          {forgotMode ? (
-            <>
-              <span className="text-primary">Reset</span> Password
-            </>
-          ) : (
-            <>
-              <span className="text-primary">{state}</span> Login
-            </>
-          )}
-        </p>
+    <div className="relative min-h-screen flex items-center justify-center bg-slate-50 px-4 py-12 overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-72 w-[38rem] rounded-full bg-[#a2ccda]/30 blur-3xl"
+      />
 
-        <div className="w-full">
-          <p>Email</p>
-          <input
-            onChange={(e) => setEmail(e.target.value)}
-            value={email}
-            className="border border-[#DADADA] rounded w-full p-2 mt-1"
-            type="email"
-            required
+      <div className="relative w-full max-w-md">
+        <div className="flex flex-col items-center text-center mb-7">
+          <img
+            src={assets.admin_logo}
+            alt="DocPort"
+            className="h-10 w-auto object-contain mb-3"
           />
+          <p className="text-xs font-medium uppercase tracking-widest text-slate-400">
+            Clinic & Clinician Workspace
+          </p>
         </div>
 
-        {!forgotMode && (
-          <div className="w-full">
-            <p>Password</p>
-            <div className="relative mt-1">
-              <input
-                onChange={(e) => setPassword(e.target.value)}
-                value={password}
-                className="border border-[#DADADA] rounded w-full p-2 pr-10"
-                type={showPassword ? "text" : "password"}
-                required
-              />
+        <form
+          onSubmit={onSubmitHandler}
+          className="rounded-2xl border border-slate-200/80 bg-white p-7 sm:p-8 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"
+        >
+          {!forgotMode && (
+            <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
               <button
                 type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 cursor-pointer"
+                onClick={() => setState("Doctor")}
+                className={`rounded-lg py-2 text-xs font-semibold transition ${
+                  state === "Doctor"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
               >
-                {showPassword ? (
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
-                    <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
-                    <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
-                    <path d="m2 2 20 20" />
-                  </svg>
-                ) : (
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
+                Clinician
+              </button>
+              <button
+                type="button"
+                onClick={() => setState("Admin")}
+                className={`rounded-lg py-2 text-xs font-semibold transition ${
+                  state === "Admin"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                Admin
               </button>
             </div>
-            <p className="text-right mt-1">
-              <span
-                onClick={() => {
-                  setPassword("");
-                  setForgotMode(true);
-                }}
-                className="text-primary underline cursor-pointer text-xs"
-              >
-                Forgot password?
-              </span>
+          )}
+
+          <div className="mb-6">
+            <h1 className="text-xl font-semibold text-slate-900">
+              {forgotMode
+                ? "Reset your password"
+                : state === "Admin"
+                  ? "Admin sign in"
+                  : "Clinician sign in"}
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              {forgotMode
+                ? "Enter your clinic email and we will send you a reset link."
+                : state === "Admin"
+                  ? "Manage clinicians, bookings, and clinic operations."
+                  : "View upcoming consultations, AI call briefs, and clinic availability."}
             </p>
           </div>
-        )}
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="bg-primary text-white w-full py-2 rounded-md text-base cursor-pointer disabled:opacity-60"
-        >
-          {submitting
-            ? "Please wait..."
-            : forgotMode
-              ? "Send Reset Email"
-              : "Login"}
-        </button>
+          <div className="space-y-4">
+            <div>
+              <label
+                htmlFor="login-email"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                Work email
+              </label>
+              <input
+                id="login-email"
+                onChange={(e) => setEmail(e.target.value)}
+                value={email}
+                placeholder={
+                  state === "Admin"
+                    ? "admin@docport.com"
+                    : "clinician@docport.co.uk"
+                }
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                type="email"
+                required
+              />
+            </div>
 
-        {forgotMode ? (
-          <p>
-            Back to{" "}
-            <span
-              className="text-primary underline cursor-pointer"
-              onClick={() => setForgotMode(false)}
+            {!forgotMode && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPassword("");
+                      setForgotMode(true);
+                    }}
+                    className="text-xs font-medium text-sky-700 hover:text-sky-900 transition"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <input
+                    id="login-password"
+                    onChange={(e) => setPassword(e.target.value)}
+                    value={password}
+                    placeholder="Enter your password"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                    type={showPassword ? "text" : "password"}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700 transition"
+                  >
+                    {showPassword ? (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="17"
+                        height="17"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+                        <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+                        <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+                        <path d="m2 2 20 20" />
+                      </svg>
+                    ) : (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="17"
+                        height="17"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="mt-2 w-full rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-60"
             >
-              Login
-            </span>
-          </p>
-        ) : state === "Admin" ? (
-          <p>
-            Doctor Login?{" "}
-            <span
-              className="text-primary cursor-pointer"
-              onClick={() => setState("Doctor")}
-            >
-              Click here
-            </span>
-          </p>
-        ) : (
-          <p>
-            Admin Login?{" "}
-            <span
-              className="text-primary cursor-pointer"
-              onClick={() => setState("Admin")}
-            >
-              Click here
-            </span>
-          </p>
-        )}
+              {submitting
+                ? "Please wait..."
+                : forgotMode
+                  ? "Send reset link"
+                  : `Sign in as ${state === "Admin" ? "Admin" : "Clinician"}`}
+            </button>
+
+            {forgotMode && (
+              <button
+                type="button"
+                onClick={() => setForgotMode(false)}
+                className="w-full rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+              >
+                Back to sign in
+              </button>
+            )}
+          </div>
+        </form>
+
+        <p className="mt-6 text-center text-xs text-slate-400">
+          Looking to book an appointment?{" "}
+          <a
+            href="https://docport-ai-web.vercel.app"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
+          >
+            Return to DocPort patient site
+          </a>
+        </p>
       </div>
-    </form>
+    </div>
   );
 };
 
