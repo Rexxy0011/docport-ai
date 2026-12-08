@@ -87,13 +87,14 @@ const MyProfile = () => {
         <div>
           <p className="text-neutral-500 underline mt-3">CONTACT INFORMATION</p>
           <div className="grid grid-cols-[1fr_3fr] gap-y-2.5 mt-3 text-neutral-700">
-            <p className="font-medium">Email id</p>
+            <p className="font-medium">Email:</p>
             <p className="text-blue-500">{userData.email}</p>
             <p className="font-medium">Phone:</p>
             {isEdit ? (
               <input
-                className="bg-gray-100 max-w-52"
+                className="bg-gray-100 max-w-52 px-2 py-0.5 rounded"
                 type="text"
+                placeholder="+44 7700 900000"
                 value={userData.phone}
                 onChange={(e) =>
                   setUserData((prev) => ({ ...prev, phone: e.target.value }))
@@ -102,11 +103,12 @@ const MyProfile = () => {
             ) : (
               <p className="text-blue-400">{userData.phone}</p>
             )}
-            <p>Address:</p>
+            <p className="font-medium">Address:</p>
             {isEdit ? (
-              <p>
+              <p className="flex flex-col gap-1">
                 <input
-                  className="bg-gray-50"
+                  className="bg-gray-50 px-2 py-0.5 rounded"
+                  placeholder="Street address (e.g. 12 Baker Street)"
                   onChange={(e) =>
                     setUserData((prev) => ({
                       ...prev,
@@ -116,9 +118,9 @@ const MyProfile = () => {
                   value={userData.address?.line1 || ""}
                   type="text"
                 />
-                <br />
                 <input
-                  className="bg-gray-50"
+                  className="bg-gray-50 px-2 py-0.5 rounded"
+                  placeholder="London & Postcode (e.g. London W1U 3AA)"
                   onChange={(e) =>
                     setUserData((prev) => ({
                       ...prev,
@@ -144,22 +146,23 @@ const MyProfile = () => {
             <p className="font-medium">Gender:</p>
             {isEdit ? (
               <select
-                className="max-w-20 bg-gray-100"
+                className="max-w-28 bg-gray-100 px-2 py-0.5 rounded"
                 onChange={(e) =>
                   setUserData((prev) => ({ ...prev, gender: e.target.value }))
                 }
                 value={userData.gender}
               >
+                <option value="Not Selected">Not Selected</option>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
               </select>
             ) : (
               <p className="text-gray-400">{userData.gender}</p>
             )}
-            <p className="font-medium">Birthday:</p>
+            <p className="font-medium">Date of Birth:</p>
             {isEdit ? (
               <input
-                className="max-w-28 bg-gray-100"
+                className="max-w-36 bg-gray-100 px-2 py-0.5 rounded"
                 type="date"
                 onChange={(e) =>
                   setUserData((prev) => ({ ...prev, dob: e.target.value }))
@@ -174,14 +177,14 @@ const MyProfile = () => {
         <div className="mt-10">
           {isEdit ? (
             <button
-              className="border border-primary px-8 py-2 rounded-full hover:bg-primary hover:text-white transition-all"
+              className="border border-primary px-8 py-2 rounded-full hover:bg-primary hover:text-white transition-all cursor-pointer"
               onClick={updateUserProfileData}
             >
               Save info
             </button>
           ) : (
             <button
-              className="border border-primary px-8 py-2 rounded-full hover:bg-primary hover:text-white transition-all"
+              className="border border-primary px-8 py-2 rounded-full hover:bg-primary hover:text-white transition-all cursor-pointer"
               onClick={() => setIsEdit(true)}
             >
               Edit
