@@ -15,8 +15,16 @@ import DoctorAppointment from "./pages/Doctor/DoctorAppointment";
 import DoctorProfile from "./pages/Doctor/DoctorProfile";
 
 const App = () => {
-  const { aToken, authLoading: adminAuthLoading } = useContext(AdminContext);
-  const { dToken, authLoading: doctorAuthLoading } = useContext(DoctorContext);
+  const {
+    aToken,
+    isDemoAdmin,
+    authLoading: adminAuthLoading,
+  } = useContext(AdminContext);
+  const {
+    dToken,
+    isDemoDoctor,
+    authLoading: doctorAuthLoading,
+  } = useContext(DoctorContext);
 
   if (adminAuthLoading || doctorAuthLoading) {
     return (
@@ -53,6 +61,22 @@ const App = () => {
         }}
       />
       <Navbar />
+
+      {((aToken && isDemoAdmin) || (dToken && isDemoDoctor)) && (
+        <div
+          role="status"
+          className="border-b border-amber-200/80 bg-amber-50/90 px-4 py-2.5 text-center text-xs sm:text-sm font-medium text-amber-900"
+        >
+          <span className="inline-flex items-center justify-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+            <span>
+              {aToken && isDemoAdmin
+                ? "Demo Admin Mode (Read-Only) — Explore all dashboards and data freely. Edits, uploads, and deletions are disabled."
+                : "Demo Clinician Mode (Read-Only) — Explore the clinician dashboard, appointments, and AI call briefs freely. Edits and cancellations are disabled."}
+            </span>
+          </span>
+        </div>
+      )}
 
       <div className="flex flex-1 min-h-0">
         <Sidebar />

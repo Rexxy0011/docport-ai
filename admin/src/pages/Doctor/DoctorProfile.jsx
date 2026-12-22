@@ -2,10 +2,14 @@ import React, { useContext, useEffect, useState } from "react";
 import { DoctorContext } from "../../context/DoctorContext";
 import { AppContext } from "../../context/AppContext";
 import { toast } from "react-hot-toast";
-import { doctorApi, apiErrorMessage } from "../../utils/apiClient";
+import {
+  doctorApi,
+  isDemoReadOnlyError,
+  notifyApiError,
+} from "../../utils/apiClient";
 
 const DoctorProfile = () => {
-  const { dToken, profileData, getProfileData, setProfileData } =
+  const { dToken, isDemoDoctor, profileData, getProfileData, setProfileData } =
     useContext(DoctorContext);
 
   const { currency } = useContext(AppContext);
@@ -37,7 +41,11 @@ const DoctorProfile = () => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error);
+      if (isDemoReadOnlyError(error)) {
+        setIsEdit(false);
+        getProfileData();
+      }
     } finally {
       setSaving(false);
     }
@@ -79,6 +87,11 @@ const DoctorProfile = () => {
           <p className="mt-1 text-sm text-slate-500">
             Manage your clinic address, consultation fee, and booking availability.
           </p>
+          {isDemoDoctor && isEdit && (
+            <p className="mt-1.5 text-xs font-medium text-amber-700">
+              Read-only demo session: saving profile edits is disabled.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto">

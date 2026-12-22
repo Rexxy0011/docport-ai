@@ -1,6 +1,12 @@
 import "dotenv/config";
 import { getAuth, getDb, Timestamp } from "../config/firebaseAdmin.js";
-import { COLLECTIONS } from "../utils/firestoreHelpers.js";
+import { COLLECTIONS, DEFAULT_USER_IMAGE } from "../utils/firestoreHelpers.js";
+import {
+  ensureDemoAdminAccount,
+  ensureDemoDoctorAccount,
+  isDemoAdminEnabled,
+  isDemoDoctorEnabled,
+} from "../utils/demoAdmin.js";
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@docport.co.uk")
   .trim()
@@ -191,6 +197,12 @@ const UK_DOCTORS = [
   },
 ];
 
+const formatFutureSlotDate = (daysAhead) => {
+  const target = new Date();
+  target.setDate(target.getDate() + daysAhead);
+  return `${target.getFullYear()}-${target.getMonth() + 1}-${target.getDate()}`;
+};
+
 const ensureAuthUser = async ({ email, password, displayName, role }) => {
   const auth = getAuth();
   let userRecord;
@@ -206,6 +218,147 @@ const ensureAuthUser = async ({ email, password, displayName, role }) => {
   return userRecord;
 };
 
+const seedDemoDataIfEmpty = async (db, seededDoctors, now) => {
+  const existingAppointmentsCount = (
+    await db.collection(COLLECTIONS.APPOINTMENTS).count().get()
+  ).data().count;
+
+  if (existingAppointmentsCount > 0) {
+    console.log(
+      `Existing appointments found (${existingAppointmentsCount}); skipping sample demo bookings.`
+    );
+    return;
+  }
+
+  const samplePatients = [
+    {
+      id: "demo_patient_olivia",
+      name: "Olivia Hart",
+      email: "olivia.hart@example.com",
+      image: DEFAULT_USER_IMAGE,
+      address: { line1: "18 Baker Street", line2: "London NW1 6XE" },
+      gender: "Female",
+      dob: "1992-04-14",
+      phone: "+44 20 7946 0101",
+      role: "patient",
+      isDemoSample: true,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "demo_patient_marcus",
+      name: "Marcus Reed",
+      email: "marcus.reed@example.com",
+      image: DEFAULT_USER_IMAGE,
+      address: { line1: "42 Kensington Park Road", line2: "London W11 3BU" },
+      gender: "Male",
+      dob: "1986-09-22",
+      phone: "+44 20 7946 0102",
+      role: "patient",
+      isDemoSample: true,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  for (const patient of samplePatients) {
+    const patientRef = db.collection(COLLECTIONS.USERS).doc(patient.id);
+    const snap = await patientRef.get();
+    if (!snap.exists) {
+      await patientRef.set(patient);
+    }
+  }
+
+  const neurologist =
+    seededDoctors.find((d) => d.speciality === "Neurologist") ||
+    seededDoctors[0];
+  const gp =
+    seededDoctors.find((d) => d.speciality === "General Practitioner") ||
+    seededDoctors[0];
+  const dermatologist =
+    seededDoctors.find((d) => d.speciality === "Dermatologist") ||
+    seededDoctors[0];
+
+  const baseTime = Date.now();
+  const sampleBookings = [
+    {
+      id: "demo_appt_voice_1",
+      userId: samplePatients[0].id,
+      docId: neurologist.id,
+      userData: samplePatients[0],
+      docData: neurologist,
+      amount: neurologist.fees,
+      slotDate: formatFutureSlotDate(2),
+      slotTime: "11:00",
+      date: baseTime - 10 * 60 * 1000,
+      cancelled: false,
+      payment: false,
+      isCompleted: false,
+      paymentMethod: "cash",
+      bookedVia: "voice",
+      conversationId: "demo_conv_migraine_001",
+      callRecordingUrl: "",
+      callTranscript:
+        "Alice: Good morning, welcome to DocPort Clinic. How can I help today?\nPatient: I have had recurring migraines for the past two weeks and would like to see a neurologist.\nAlice: I can book you with Dr. Alistair MacLeod at Queen Square. Would 11:00 suit you?\nPatient: Yes, that works well.",
+      intakeSummary: {
+        chiefComplaint: "Recurring migraines with light sensitivity",
+        symptoms: ["throbbing headache", "photophobia", "mild nausea"],
+        duration: "2 weeks",
+        urgency: "medium",
+        notes: "No red-flag neurological deficits reported during intake call.",
+      },
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "demo_appt_web_1",
+      userId: samplePatients[1].id,
+      docId: gp.id,
+      userData: samplePatients[1],
+      docData: gp,
+      amount: gp.fees,
+      slotDate: formatFutureSlotDate(1),
+      slotTime: "14:30",
+      date: baseTime - 60 * 60 * 1000,
+      cancelled: false,
+      payment: true,
+      paymentProvider: "square",
+      isCompleted: false,
+      paymentMethod: "online",
+      bookedVia: "web",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "demo_appt_completed_1",
+      userId: samplePatients[0].id,
+      docId: dermatologist.id,
+      userData: samplePatients[0],
+      docData: dermatologist,
+      amount: dermatologist.fees,
+      slotDate: formatFutureSlotDate(0),
+      slotTime: "10:00",
+      date: baseTime - 3 * 60 * 60 * 1000,
+      cancelled: false,
+      payment: true,
+      paymentProvider: "square",
+      isCompleted: true,
+      paymentMethod: "online",
+      bookedVia: "web",
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  for (const booking of sampleBookings) {
+    await db.collection(COLLECTIONS.APPOINTMENTS).doc(booking.id).set(booking);
+  }
+
+  console.log(
+    `Seeded ${samplePatients.length} sample patients and ${sampleBookings.length} sample bookings for empty database.`
+  );
+};
+
 const run = async () => {
   const db = getDb();
   const auth = getAuth();
@@ -218,6 +371,13 @@ const run = async () => {
     role: "admin",
   });
   console.log(`Admin ready: ${ADMIN_EMAIL} (uid: ${adminUser.uid})`);
+
+  if (isDemoAdminEnabled()) {
+    const demoAdmin = await ensureDemoAdminAccount();
+    console.log(
+      `Demo Admin (Read-Only) ready: ${demoAdmin.email} (uid: ${demoAdmin.uid})`
+    );
+  }
 
   const activeEmails = new Set(
     UK_DOCTORS.map((d) => d.email.trim().toLowerCase())
@@ -236,6 +396,8 @@ const run = async () => {
     }
   }
 
+  const seededDoctors = [];
+
   for (const docInfo of UK_DOCTORS) {
     const email = docInfo.email.trim().toLowerCase();
     const userRecord = await ensureAuthUser({
@@ -248,28 +410,50 @@ const run = async () => {
     const docRef = db.collection(COLLECTIONS.DOCTORS).doc(userRecord.uid);
     const existing = await docRef.get();
 
-    await docRef.set(
-      {
-        name: docInfo.name,
-        email,
-        image: docInfo.image,
-        speciality: docInfo.speciality,
-        degree: docInfo.degree,
-        experience: docInfo.experience,
-        about: docInfo.about,
-        available: existing.exists ? existing.data().available : true,
-        fees: docInfo.fees,
-        address: docInfo.address,
-        date: existing.exists ? existing.data().date : Date.now(),
-        slots_booked: existing.exists ? existing.data().slots_booked || {} : {},
-        createdAt: existing.exists ? existing.data().createdAt || now : now,
-        updatedAt: now,
-      },
-      { merge: true }
-    );
+    const docRecord = {
+      name: docInfo.name,
+      email,
+      image: docInfo.image,
+      speciality: docInfo.speciality,
+      degree: docInfo.degree,
+      experience: docInfo.experience,
+      about: docInfo.about,
+      available: existing.exists ? existing.data().available : true,
+      fees: docInfo.fees,
+      address: docInfo.address,
+      date: existing.exists ? existing.data().date : Date.now(),
+      slots_booked: existing.exists ? existing.data().slots_booked || {} : {},
+      createdAt: existing.exists ? existing.data().createdAt || now : now,
+      updatedAt: now,
+    };
+
+    await docRef.set(docRecord, { merge: true });
+    seededDoctors.push({
+      _id: userRecord.uid,
+      id: userRecord.uid,
+      name: docRecord.name,
+      email: docRecord.email,
+      image: docRecord.image,
+      speciality: docRecord.speciality,
+      degree: docRecord.degree,
+      experience: docRecord.experience,
+      about: docRecord.about,
+      available: docRecord.available,
+      fees: docRecord.fees,
+      address: docRecord.address,
+    });
 
     console.log(
       `Doctor ready: ${docInfo.name} <${email}> £${docInfo.fees} (uid: ${userRecord.uid})`
+    );
+  }
+
+  await seedDemoDataIfEmpty(db, seededDoctors, now);
+
+  if (isDemoDoctorEnabled()) {
+    const demoDoctor = await ensureDemoDoctorAccount();
+    console.log(
+      `Demo Clinician (Read-Only) ready: ${demoDoctor.email} -> ${demoDoctor.name} (uid: ${demoDoctor.uid})`
     );
   }
 

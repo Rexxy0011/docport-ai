@@ -7,8 +7,63 @@ import {
   serializeDoc,
   toDoctorProfile,
 } from "../utils/firestoreHelpers.js";
+import {
+  DEMO_SESSION_TTL_SECONDS,
+  ensureDemoAdminAccount,
+  isDemoAdminEnabled,
+} from "../utils/demoAdmin.js";
 
 const GENERIC_ERROR = "Something went wrong";
+
+const demoAdminLogin = async (req, res) => {
+  try {
+    if (!isDemoAdminEnabled()) {
+      return res.status(403).json({
+        success: false,
+        message: "Demo Admin mode is currently disabled.",
+      });
+    }
+
+    const demoAdmin = await ensureDemoAdminAccount();
+    const customToken = await getAuth().createCustomToken(demoAdmin.uid, {
+      role: "admin",
+      isDemo: true,
+    });
+
+    return res.json({
+      success: true,
+      customToken,
+      expiresIn: DEMO_SESSION_TTL_SECONDS,
+      isDemo: true,
+      admin: demoAdmin,
+    });
+  } catch (error) {
+    if (error?.status) {
+      return res
+        .status(error.status)
+        .json({ success: false, message: error.message });
+    }
+    console.log(error);
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
+  }
+};
+
+const adminSession = async (req, res) => {
+  return res.json({
+    success: true,
+    admin: {
+      uid: req.auth.uid,
+      email: req.auth.email,
+      name: req.auth.name,
+      role: req.auth.role,
+      isDemo: Boolean(req.auth.isDemo),
+    },
+  });
+};
+
+const adminLogout = async (req, res) => {
+  return res.json({ success: true, message: "Signed out" });
+};
 
 const addDoctor = async (req, res) => {
   let createdUid = null;
@@ -70,7 +125,6 @@ const addDoctor = async (req, res) => {
     const auth = getAuth();
     const db = getDb();
 
-    // Check if an account with this email already exists in Firebase Auth.
     try {
       await auth.getUserByEmail(normalizedEmail);
       return res
@@ -122,7 +176,6 @@ const addDoctor = async (req, res) => {
       doctorId: createdUid,
     });
   } catch (error) {
-    // Roll back Firebase Auth user if Firestore write failed after user creation.
     if (createdUid) {
       try {
         await getAuth().deleteUser(createdUid);
@@ -212,6 +265,9 @@ const adminDashboard = async (req, res) => {
 };
 
 export {
+  demoAdminLogin,
+  adminSession,
+  adminLogout,
   addDoctor,
   allDoctors,
   AppointmentsAdmin,

@@ -16,8 +16,10 @@ const Dashboard = () => {
 
   const handleCancel = async (event, id) => {
     event.stopPropagation();
-    await cancelAppointment(id);
-    getDashData();
+    const ok = await cancelAppointment(id);
+    if (ok) {
+      getDashData();
+    }
   };
 
   if (!dashData) {

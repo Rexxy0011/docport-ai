@@ -1,8 +1,10 @@
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 import { toast } from "react-hot-toast";
-import { adminApi, apiErrorMessage } from "../../utils/apiClient";
+import { AdminContext } from "../../context/AdminContext";
+import { adminApi, notifyApiError } from "../../utils/apiClient";
 
 const AddDoctor = () => {
+  const { isDemoAdmin } = useContext(AdminContext);
   const [docImg, setDocImg] = useState(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -21,7 +23,7 @@ const AddDoctor = () => {
     event.preventDefault();
     if (submitting) return;
 
-    if (!docImg) {
+    if (!docImg && !isDemoAdmin) {
       return toast.error("Please upload a clinician portrait.");
     }
 
@@ -29,7 +31,9 @@ const AddDoctor = () => {
     try {
       const formData = new FormData();
 
-      formData.append("image", docImg);
+      if (docImg) {
+        formData.append("image", docImg);
+      }
       formData.append("name", name);
       formData.append("email", email);
       formData.append("password", password);
@@ -60,7 +64,7 @@ const AddDoctor = () => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error);
     } finally {
       setSubmitting(false);
     }
@@ -309,7 +313,14 @@ const AddDoctor = () => {
           />
         </div>
 
-        <div className="flex items-center justify-end border-t border-slate-100 pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+          {isDemoAdmin ? (
+            <p className="text-xs font-medium text-amber-700">
+              Read-only demo session: creating new clinicians and uploading photos is disabled.
+            </p>
+          ) : (
+            <span />
+          )}
           <button
             type="submit"
             disabled={submitting}

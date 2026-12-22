@@ -24,6 +24,7 @@ const DoctorAppointment = () => {
   const {
     dToken,
     doctorUid,
+    isDemoDoctor,
     profileData,
     appointments,
     setAppointments,
@@ -46,8 +47,15 @@ const DoctorAppointment = () => {
   }, [dToken, profileData, getProfileData]);
 
   useEffect(() => {
+    if (!dToken) return;
+
+    if (isDemoDoctor) {
+      getAppointments();
+      return;
+    }
+
     const activeDocUid = doctorUid || auth.currentUser?.uid;
-    if (!dToken || !activeDocUid) return;
+    if (!activeDocUid) return;
 
     const q = query(
       collection(db, "appointments"),
@@ -66,7 +74,7 @@ const DoctorAppointment = () => {
     );
 
     return () => unsubscribe();
-  }, [dToken, doctorUid, setAppointments, getAppointments]);
+  }, [dToken, doctorUid, isDemoDoctor, setAppointments, getAppointments]);
 
   const filteredAppointments = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();

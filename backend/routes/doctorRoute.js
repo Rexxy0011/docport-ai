@@ -1,5 +1,8 @@
 import express from "express";
 import {
+  demoDoctorLogin,
+  doctorSession,
+  doctorLogout,
   doctorList,
   appointmentsDoctor,
   appointmentComplete,
@@ -9,15 +12,23 @@ import {
   updateDoctorProfile,
 } from "../controllers/doctorController.js";
 import authDoctor from "../middleware/authDoctor.js";
+import blockDemoMutations from "../middleware/blockDemoMutations.js";
+import { createDemoLoginLimiter } from "../middleware/rateLimiters.js";
 
 const doctorRouter = express.Router();
 
 doctorRouter.get("/list", doctorList);
-doctorRouter.get("/appointments", authDoctor, appointmentsDoctor);
-doctorRouter.post("/complete-appointment", authDoctor, appointmentComplete);
-doctorRouter.post("/cancel-appointment", authDoctor, appointmentCancel);
-doctorRouter.get("/dashboard", authDoctor, doctorDashboard);
-doctorRouter.get("/profile", authDoctor, doctorProfile);
-doctorRouter.post("/update-profile", authDoctor, updateDoctorProfile);
+doctorRouter.post("/demo-login", createDemoLoginLimiter(), demoDoctorLogin);
+
+doctorRouter.use(authDoctor, blockDemoMutations);
+
+doctorRouter.get("/session", doctorSession);
+doctorRouter.post("/logout", doctorLogout);
+doctorRouter.get("/appointments", appointmentsDoctor);
+doctorRouter.post("/complete-appointment", appointmentComplete);
+doctorRouter.post("/cancel-appointment", appointmentCancel);
+doctorRouter.get("/dashboard", doctorDashboard);
+doctorRouter.get("/profile", doctorProfile);
+doctorRouter.post("/update-profile", updateDoctorProfile);
 
 export default doctorRouter;

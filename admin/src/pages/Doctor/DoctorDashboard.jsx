@@ -28,14 +28,18 @@ const DoctorDashboard = () => {
 
   const handleComplete = async (event, id) => {
     event.stopPropagation();
-    await completeAppointment(id);
-    getDashData();
+    const ok = await completeAppointment(id);
+    if (ok) {
+      getDashData();
+    }
   };
 
   const handleCancel = async (event, id) => {
     event.stopPropagation();
-    await cancelAppointment(id);
-    getDashData();
+    const ok = await cancelAppointment(id);
+    if (ok) {
+      getDashData();
+    }
   };
 
   if (!dashData) {

@@ -5,11 +5,15 @@ import { useNavigate } from "react-router-dom";
 import { DoctorContext } from "../context/DoctorContext";
 
 const Navbar = () => {
-  const { aToken, logoutAdmin } = useContext(AdminContext);
-  const { dToken, profileData, logoutDoctor } = useContext(DoctorContext);
+  const { aToken, isDemoAdmin, logoutAdmin } = useContext(AdminContext);
+  const { dToken, isDemoDoctor, profileData, logoutDoctor } =
+    useContext(DoctorContext);
   const navigate = useNavigate();
 
   const homePath = aToken ? "/admin-dashboard" : "/doctor-dashboard";
+  const isDemoSession = Boolean(
+    (aToken && isDemoAdmin) || (dToken && isDemoDoctor)
+  );
 
   const logout = async () => {
     if (aToken) await logoutAdmin();
@@ -49,6 +53,13 @@ const Navbar = () => {
             />
             {aToken ? "Admin Console" : "Clinician Portal"}
           </span>
+
+          {isDemoSession && (
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              Read-Only Demo
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">

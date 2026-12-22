@@ -1,4 +1,4 @@
-import { getDb, Timestamp } from "../config/firebaseAdmin.js";
+import { getAuth, getDb, Timestamp } from "../config/firebaseAdmin.js";
 import sweepExpiredOnlineBookings from "../utils/sweepExpiredBookings.js";
 import {
   COLLECTIONS,
@@ -8,8 +8,65 @@ import {
   toDoctorProfile,
   toPublicDoctor,
 } from "../utils/firestoreHelpers.js";
+import {
+  DEMO_SESSION_TTL_SECONDS,
+  ensureDemoDoctorAccount,
+  isDemoDoctorEnabled,
+} from "../utils/demoAdmin.js";
 
 const GENERIC_ERROR = "Something went wrong";
+
+const demoDoctorLogin = async (req, res) => {
+  try {
+    if (!isDemoDoctorEnabled()) {
+      return res.status(403).json({
+        success: false,
+        message: "Demo Clinician mode is currently disabled.",
+      });
+    }
+
+    const demoDoctor = await ensureDemoDoctorAccount();
+    const customToken = await getAuth().createCustomToken(demoDoctor.uid, {
+      role: "doctor",
+      isDemo: true,
+      demoTargetDocId: demoDoctor.docId,
+    });
+
+    return res.json({
+      success: true,
+      customToken,
+      expiresIn: DEMO_SESSION_TTL_SECONDS,
+      isDemo: true,
+      doctor: demoDoctor,
+    });
+  } catch (error) {
+    if (error?.status) {
+      return res
+        .status(error.status)
+        .json({ success: false, message: error.message });
+    }
+    console.log(error);
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
+  }
+};
+
+const doctorSession = async (req, res) => {
+  return res.json({
+    success: true,
+    doctor: {
+      uid: req.auth.uid,
+      docId: req.docId || req.auth.uid,
+      email: req.auth.email,
+      name: req.auth.name,
+      role: req.auth.role,
+      isDemo: Boolean(req.auth.isDemo),
+    },
+  });
+};
+
+const doctorLogout = async (req, res) => {
+  return res.json({ success: true, message: "Signed out" });
+};
 
 const changeAvailability = async (req, res) => {
   try {
@@ -213,6 +270,9 @@ const updateDoctorProfile = async (req, res) => {
 };
 
 export {
+  demoDoctorLogin,
+  doctorSession,
+  doctorLogout,
   changeAvailability,
   doctorList,
   appointmentsDoctor,

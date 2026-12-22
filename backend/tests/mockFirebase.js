@@ -281,6 +281,18 @@ export const createMockFirebase = () => {
     async deleteUser(uid) {
       users.delete(uid);
     },
+    async createCustomToken(uid, developerClaims = {}) {
+      const record = users.get(uid);
+      const claims = {
+        uid,
+        email: record?.email || "",
+        name: record?.displayName || "",
+        ...(record?.customClaims || {}),
+        ...(developerClaims || {}),
+        auth_time: Math.floor(Date.now() / 1000),
+      };
+      return `mock:${Buffer.from(JSON.stringify(claims), "utf8").toString("base64")}`;
+    },
     async verifyIdToken(token) {
       // Tokens in tests are JSON encoded as `mock:<base64>`
       if (!token || !token.startsWith("mock:")) {

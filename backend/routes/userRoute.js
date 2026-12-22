@@ -13,6 +13,7 @@ import {
 } from "../controllers/userController.js";
 import authUser from "../middleware/authUser.js";
 import { verifyFirebaseToken } from "../middleware/authFirebase.js";
+import blockDemoMutations from "../middleware/blockDemoMutations.js";
 import upload from "../middleware/multer.js";
 import { createAuthLimiter } from "../middleware/rateLimiters.js";
 
@@ -22,12 +23,14 @@ userRouter.post(
   "/sync-profile",
   createAuthLimiter(),
   verifyFirebaseToken,
+  blockDemoMutations,
   syncUserProfile
 );
 userRouter.post(
   "/register",
   createAuthLimiter(),
   verifyFirebaseToken,
+  blockDemoMutations,
   syncUserProfile
 );
 userRouter.post("/get-profile", authUser, getProfile);

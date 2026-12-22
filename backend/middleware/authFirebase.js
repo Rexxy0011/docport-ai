@@ -1,4 +1,9 @@
 import { getAuth } from "../config/firebaseAdmin.js";
+import {
+  DEMO_SESSION_TTL_SECONDS,
+  isDemoAdminIdentity,
+} from "../utils/demoAdmin.js";
+import blockDemoMutations from "./blockDemoMutations.js";
 
 export const verifyFirebaseToken = async (req, res, next) => {
   try {
@@ -12,13 +17,40 @@ export const verifyFirebaseToken = async (req, res, next) => {
 
     const token = authHeader.split(" ")[1];
     const decoded = await getAuth().verifyIdToken(token);
+    const isDemo = isDemoAdminIdentity({
+      isDemo: decoded.isDemo,
+      email: decoded.email,
+    });
 
-    req.auth = {
+    if (
+      isDemo &&
+      typeof decoded.auth_time === "number" &&
+      Math.floor(Date.now() / 1000) - decoded.auth_time >
+        DEMO_SESSION_TTL_SECONDS
+    ) {
+      return res.status(401).json({
+        success: false,
+        code: "DEMO_SESSION_EXPIRED",
+        message: "Demo session expired. Please sign in again.",
+      });
+    }
+
+    const demoTargetDocId =
+      isDemo && typeof decoded.demoTargetDocId === "string"
+        ? decoded.demoTargetDocId.trim()
+        : "";
+
+    const identity = {
       uid: decoded.uid,
       email: decoded.email || "",
       name: decoded.name || "",
       role: decoded.role || null,
+      isDemo,
+      ...(demoTargetDocId ? { demoTargetDocId } : {}),
     };
+
+    req.auth = identity;
+    req.user = identity;
 
     next();
   } catch (error) {
@@ -47,9 +79,13 @@ export const requireRole = (expectedRole) => async (req, res, next) => {
     if (!req.body) req.body = {};
     req.body.userId = req.auth.uid;
   } else if (expectedRole === "doctor") {
-    req.docId = req.auth.uid;
+    const effectiveDocId =
+      req.auth.isDemo && req.auth.demoTargetDocId
+        ? req.auth.demoTargetDocId
+        : req.auth.uid;
+    req.docId = effectiveDocId;
     if (!req.body) req.body = {};
-    req.body.docId = req.auth.uid;
+    req.body.docId = effectiveDocId;
   } else if (expectedRole === "admin") {
     req.adminId = req.auth.uid;
   }
@@ -61,7 +97,9 @@ export const createRoleAuthMiddleware = (expectedRole) => {
   const roleCheck = requireRole(expectedRole);
   return async (req, res, next) => {
     await verifyFirebaseToken(req, res, async () => {
-      await roleCheck(req, res, next);
+      blockDemoMutations(req, res, async () => {
+        await roleCheck(req, res, next);
+      });
     });
   };
 };

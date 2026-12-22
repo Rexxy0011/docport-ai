@@ -1,10 +1,17 @@
 import { createContext, useCallback, useEffect, useState } from "react";
-import { onAuthStateChanged, signOut } from "firebase/auth";
+import axios from "axios";
+import {
+  browserSessionPersistence,
+  onAuthStateChanged,
+  setPersistence,
+  signInWithCustomToken,
+  signOut,
+} from "firebase/auth";
 import { toast } from "react-hot-toast";
 import { auth } from "../config/firebase";
 import {
   adminApi,
-  apiErrorMessage,
+  notifyApiError,
   setUnauthorizedHandler,
 } from "../utils/apiClient";
 
@@ -14,6 +21,7 @@ const AdminContextProvider = (props) => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
   const [aToken, setATokenState] = useState("");
+  const [isDemoAdmin, setIsDemoAdmin] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [doctors, setDoctors] = useState([]);
   const [appointments, setAppointments] = useState([]);
@@ -23,10 +31,11 @@ const AdminContextProvider = (props) => {
     try {
       await signOut(auth);
     } catch {
-      // ignore sign-out error
+      setATokenState("");
     } finally {
       localStorage.removeItem("aToken");
       setATokenState("");
+      setIsDemoAdmin(false);
       setDoctors([]);
       setAppointments([]);
       setDashData(false);
@@ -55,6 +64,7 @@ const AdminContextProvider = (props) => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
         setATokenState("");
+        setIsDemoAdmin(false);
         setAuthLoading(false);
         return;
       }
@@ -63,11 +73,14 @@ const AdminContextProvider = (props) => {
         const tokenResult = await firebaseUser.getIdTokenResult();
         if (tokenResult.claims?.role === "admin") {
           setATokenState(tokenResult.token);
+          setIsDemoAdmin(Boolean(tokenResult.claims?.isDemo));
         } else {
           setATokenState("");
+          setIsDemoAdmin(false);
         }
       } catch {
         setATokenState("");
+        setIsDemoAdmin(false);
       } finally {
         setAuthLoading(false);
       }
@@ -76,16 +89,36 @@ const AdminContextProvider = (props) => {
     return () => unsubscribe();
   }, []);
 
+  const loginAsDemoAdmin = useCallback(async () => {
+    const { data } = await axios.post(`${backendUrl}/api/admin/demo-login`);
+    if (!data?.success || !data?.customToken) {
+      throw new Error(data?.message || "Unable to start Demo Admin session.");
+    }
+
+    await setPersistence(auth, browserSessionPersistence);
+    const cred = await signInWithCustomToken(auth, data.customToken);
+    const tokenResult = await cred.user.getIdTokenResult(true);
+
+    if (tokenResult.claims?.role !== "admin") {
+      await signOut(auth);
+      throw new Error("Demo Admin session could not be verified.");
+    }
+
+    setATokenState(tokenResult.token);
+    setIsDemoAdmin(Boolean(tokenResult.claims?.isDemo || data.isDemo));
+    return true;
+  }, [backendUrl]);
+
   const getAllDoctors = useCallback(async () => {
     try {
-      const { data } = await adminApi.post("/api/admin/all-doctors", {});
+      const { data } = await adminApi.get("/api/admin/all-doctors");
       if (data.success) {
         setDoctors(data.doctors);
       } else {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error);
     }
   }, []);
 
@@ -99,11 +132,13 @@ const AdminContextProvider = (props) => {
         if (data.success) {
           toast.success(data.message);
           getAllDoctors();
-        } else {
-          toast.error(data.message);
+          return true;
         }
+        toast.error(data.message);
+        return false;
       } catch (error) {
-        toast.error(apiErrorMessage(error));
+        notifyApiError(error);
+        return false;
       }
     },
     [getAllDoctors]
@@ -111,14 +146,14 @@ const AdminContextProvider = (props) => {
 
   const getAllAppointments = useCallback(async () => {
     try {
-      const { data } = await adminApi.post("/api/admin/appointments", {});
+      const { data } = await adminApi.get("/api/admin/appointments");
       if (data.success) {
         setAppointments(data.appointments);
       } else {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error);
     }
   }, []);
 
@@ -131,11 +166,13 @@ const AdminContextProvider = (props) => {
         if (data.success) {
           toast.success(data.message);
           getAllAppointments();
-        } else {
-          toast.error(data.message);
+          return true;
         }
+        toast.error(data.message);
+        return false;
       } catch (error) {
-        toast.error(apiErrorMessage(error));
+        notifyApiError(error);
+        return false;
       }
     },
     [getAllAppointments]
@@ -150,13 +187,16 @@ const AdminContextProvider = (props) => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error);
     }
   }, []);
 
   const value = {
     aToken,
     setAToken,
+    isDemoAdmin,
+    setIsDemoAdmin,
+    loginAsDemoAdmin,
     authLoading,
     logoutAdmin,
     backendUrl,
