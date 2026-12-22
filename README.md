@@ -1,49 +1,30 @@
-# DocPort AI
+# DocPort
 
-Full-stack London private clinic booking platform powered by **React**, **Tailwind CSS**, **Node.js / Express**, **Firebase Auth**, **Cloud Firestore**, **ElevenLabs Conversational AI**, **Gemini**, **n8n**, **Square UK Web Payments**, **Cloudinary**, and **Vercel**.
+I built DocPort because booking a private doctor still feels stuck in phone queues and endless intake forms. I wanted patients to talk to an AI receptionist and book a real London specialist in seconds, while doctors get a live pre-visit brief before the patient walks in.
 
-## Live Applications
+Live app: https://docport-ai-web.vercel.app
+Admin & Clinician portal: https://docport-ai-admin.vercel.app (use the 1-click **Try Demo Clinician (Read-Only)** or **Try Demo Admin (Read-Only)** buttons on the login page)
 
-- **Patient Web App:** https://docport-ai-web.vercel.app
-- **Admin & Clinician Portal:** https://docport-ai-admin.vercel.app
-- **Backend API:** https://docport-server-api.vercel.app
+## What it does
+- talk to Alice, the ElevenLabs AI voice receptionist, to check live slots and book or cancel appointments
+- browse London specialists across 6 specialities with atomic Firestore slot locking
+- pay online with embedded Square UK card checkout or choose pay at clinic
+- process every voice call automatically with n8n, Gemini, and Cloudinary
+- drop AI pre-visit briefs, urgency triage, call recordings, and transcripts straight into the doctor's portal
+- sync bookings in real time across the clinician workspace and admin console
+- send automated confirmations, reminders, and daily clinician digests
+- preview both portals safely with server-enforced read-only Demo Clinician and Demo Admin logins
 
-## Live Demo Access
+## Stack
+React, Vite, Tailwind, Node, Express, Firebase Auth, Cloud Firestore, ElevenLabs, Gemini, n8n, Square, Cloudinary, Vercel
 
-Recruiters and reviewers can safely explore both the **Clinician Portal** and the **Admin Console** with one click:
-
-1. Open the Admin & Clinician Portal login page (https://docport-ai-admin.vercel.app).
-2. Click **"Try Demo Clinician (Read-Only)"** or **"Try Demo Admin (Read-Only)"** below the sign-in form.
-3. Explore live dashboards, appointments, AI Pre-Visit Briefs (urgency triage, call recordings, and transcripts), clinician profiles, and the directory with zero risk to live data.
-
-> Both demo modes are strictly server-enforced at the API layer (`ENABLE_DEMO_ADMIN=true`). All read-only `GET` endpoints work normally, while mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`), uploads, and payment actions return `403 DEMO_READ_ONLY`.
-
-## Repository Structure
-
-- `backend/` — Express 5 API, Firebase Admin SDK, Square UK payments, ElevenLabs / n8n integration webhooks, Vitest test suite, and seed script (`npm run seed`).
-- `frontend/` — Patient booking web app with embedded Square card checkout and Alice (ElevenLabs AI Voice Receptionist).
-- `admin/` — Combined Admin Console and Clinician Portal with real-time Firestore schedule sync and Read-Only Demo Admin preview.
-
-## Local Development
-
+## Running it locally
 ```bash
-# Backend API
 cd backend && cp .env.example .env && npm install && npm run server
-
-# Seed clinicians & sample data (non-destructive if appointments already exist)
-cd backend && npm run seed
-
-# Patient Frontend
 cd frontend && cp .env.example .env && npm install && npm run dev
-
-# Admin & Clinician Portal
 cd admin && cp .env.example .env && npm install && npm run dev
 ```
 
-## Testing & Verification
+You will need your own API keys in `.env` for each app. Check `.env.example` in each folder for the full list, and run `npm run seed` inside `backend` to populate the clinicians and sample bookings.
 
-```bash
-npm --prefix backend test
-npm --prefix admin run lint && npm --prefix admin run build
-npm --prefix frontend run lint && npm --prefix frontend run build
-```
+Built by Rex
